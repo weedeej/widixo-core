@@ -33,8 +33,13 @@ import { Dialogs } from './Dialogs'
 import { PhoneEditor } from './PhoneEditor'
 import { UpdateNotice } from './Updates'
 import { cloud } from './cloud-mode'
+import { ThemeToggle } from './Appearance'
+import { initializeTheme } from './theme'
 import './style.css'
 import './mobile.css'
+import './theme-light.css'
+
+initializeTheme()
 
 function Header() {
   const { project, open, run, canRedo, canUndo, progress } = useEditor()
@@ -80,6 +85,7 @@ function Header() {
       <IconButton label="Keyboard shortcuts and tour" onClick={() => open('help')}>
         <CircleHelp />
       </IconButton>
+      <ThemeToggle />
       <IconButton label="Settings" onClick={() => open('settings')}>
         <Settings2 />
       </IconButton>

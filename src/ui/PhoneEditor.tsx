@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { IconButton, useEditor } from './editor'
 import { Brand } from './Brand'
+import { ThemeToggle } from './Appearance'
 import { Library } from './Library'
 import { Monitor } from './Monitor'
 import { Sidebar } from './Sidebar'
@@ -123,6 +124,7 @@ export function PhoneEditor({ brief }: { brief?: ReactNode }) {
         <IconButton label="Redo" disabled={!canRedo || !!progress} onClick={() => run('redo')}>
           <Redo2 />
         </IconButton>
+        <ThemeToggle />
         <IconButton
           label={cloud ? 'Settings' : 'Settings · Connected to desktop'}
           onClick={() => open('settings')}

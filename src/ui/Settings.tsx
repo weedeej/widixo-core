@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Monitor,
   PackageOpen,
+  Palette,
   Plug,
   RotateCcw,
   Search,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { Tokens } from '../shared/bridge'
 import { mobile, useEditor } from './editor'
+import { AppearanceSettings } from './Appearance'
 import { CompanionSettings } from './CompanionSettings'
 import { BrowserInstall } from './browser-install'
 import { WorkshopSettings } from './WorkshopSettings'
@@ -284,6 +286,7 @@ const icons = {
   privacy: ShieldCheck,
   skills: BookOpen,
   mcp: Plug,
+  appearance: Palette,
   workspace: PackageOpen,
   processing: Cpu,
   devices: mobile ? Monitor : Smartphone,
@@ -291,6 +294,7 @@ const icons = {
 }
 
 function Section({ id, filter }: { id: SettingsCategory; filter: string }) {
+  if (id === 'appearance') return <AppearanceSettings />
   if (cloud) {
     if (id === 'usage') return <ProjectUsage />
     if (id === 'privacy') return <CloudPrivacy />

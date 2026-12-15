@@ -260,8 +260,7 @@ export function Monitor() {
             seek(Math.min(total, Math.round(e.currentTarget.valueAsNumber * fps) / fps))
           }}
           style={{
-            background:
-              'linear-gradient(to right, var(--accent) ' + (time / (total || 1)) * 100 + '%, #3a3944 0)',
+            background: `linear-gradient(to right, var(--accent) ${(time / (total || 1)) * 100}%, var(--slider-track, #3a3944) 0)`,
           }}
         />
       )}

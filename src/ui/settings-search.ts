@@ -1,5 +1,12 @@
 import type { ExtensionCatalog } from '../shared/extensions'
 
+const appearance = {
+  id: 'appearance',
+  group: 'System',
+  name: 'Appearance',
+  keywords: 'editor theme light dark mode interface display color colour scheme switch brightness',
+} as const
+
 const categories = [
   {
     id: 'assistant',
@@ -32,6 +39,7 @@ const categories = [
     name: 'MCP servers',
     keywords: 'model context protocol connections tools integrations plugins providers',
   },
+  appearance,
   {
     id: 'workspace',
     group: 'System',
@@ -89,6 +97,7 @@ const cloudCategories = [
     keywords:
       'account email password google login logout sign in sign out session browser cookie local storage projects media delete remove clear history retention exports limits space capacity',
   },
+  appearance,
 ] as const
 
 function words(text: string) {

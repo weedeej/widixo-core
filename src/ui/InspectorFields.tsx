@@ -69,7 +69,9 @@ export function Slider({
         step={step}
         value={shown}
         aria-label={label}
-        style={{ background: `linear-gradient(to right, var(--accent) ${fill}%, #41434d ${fill}%)` }}
+        style={{
+          background: `linear-gradient(to right, var(--accent) ${fill}%, var(--slider-track, #41434d) ${fill}%)`,
+        }}
         onChange={(e) => setDraft(e.currentTarget.valueAsNumber)}
         onPointerUp={finish}
         onKeyUp={finish}

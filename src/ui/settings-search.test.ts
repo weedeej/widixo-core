@@ -5,7 +5,7 @@ import { matchesSettingsFilter, searchCloudSettings, searchSettings } from './se
 
 test('public editor settings find BYOK controls, data sharing and workspace removal', () => {
   const publicIds = (query: string) => searchCloudSettings(query, ['vision-model-123']).map((c) => c.id)
-  assert.deepEqual(publicIds(''), ['assistant', 'usage', 'privacy', 'workspace'])
+  assert.deepEqual(publicIds(''), ['assistant', 'usage', 'privacy', 'workspace', 'appearance'])
   assert.deepEqual(publicIds('API key'), ['assistant'])
   assert.deepEqual(publicIds('OpenRouter'), ['assistant'])
   assert.deepEqual(publicIds('custom headers'), ['assistant'])
@@ -44,6 +44,7 @@ test('settings search covers group names, controls, model names and synonyms', (
     'privacy',
     'skills',
     'mcp',
+    'appearance',
     'workspace',
     'processing',
     'devices',
@@ -61,6 +62,14 @@ test('settings search covers group names, controls, model names and synonyms', (
   assert.deepEqual(ids('remotion python'), ['workspace'])
   assert.deepEqual(ids('ffmpeg'), ['processing'])
   assert.deepEqual(ids('unrelated'), [])
+})
+
+test('appearance is searchable on desktop, web and companion', () => {
+  for (const query of ['appearance', 'light mode', 'dark theme', 'colour scheme']) {
+    assert.deepEqual(ids(query), ['appearance'])
+    assert.deepEqual(ids(query, true), ['appearance'])
+    assert.deepEqual(searchCloudSettings(query).map((item) => item.id), ['appearance'])
+  }
 })
 
 test('settings search filters a single matching skill or server and includes disabled entries', () => {
