@@ -1,0 +1,217 @@
+dialog.settings-dialog {
+  --inset: 24px;
+  width: min(868px, 94vw);
+  height: min(642px, 88dvh);
+  overflow: hidden;
+}
+.settings-dialog .dialog-inner {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  padding: 0;
+}
+.settings-dialog .dialog-title {
+  padding: 0 var(--inset);
+  min-height: 58px;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+}
+.settings-layout {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.settings-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-right: 1px solid var(--line);
+  background: #15161b;
+  padding: 16px 12px 12px;
+}
+.settings-search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 4px 0 10px;
+  background: var(--base);
+}
+.settings-search:focus-within {
+  border-color: var(--accent);
+  color: var(--pale);
+}
+.settings-search input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding-inline: 0;
+  font-size: 12.5px;
+}
+.settings-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.settings-choices {
+  display: flex;
+  min-height: 0;
+}
+.settings-picker {
+  display: none;
+}
+.settings-choices nav,
+#settings-panel {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.settings-choices nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 3px;
+  padding: 2px;
+}
+.settings-choices nav > span {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 16px 10px 3px;
+}
+.settings-choices nav > span:first-child {
+  margin-top: 8px;
+}
+.settings-choices nav button {
+  justify-content: flex-start;
+  flex: none;
+  padding: 9px 10px;
+  gap: 10px;
+  color: #c2c3ce;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.settings-choices nav button:hover {
+  background: var(--raised);
+}
+.settings-choices nav button[aria-current] {
+  color: var(--pale);
+  background: var(--tint);
+}
+#settings-panel {
+  padding: var(--inset);
+  overflow-wrap: anywhere;
+  outline: 0;
+}
+#settings-heading {
+  margin: 0 0 15px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+#settings-heading + h4 {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+}
+#settings-heading + p {
+  margin-top: -9px;
+}
+#settings-panel kbd {
+  font: inherit;
+  border-radius: 4px;
+  background: var(--raised);
+  padding: 1px 5px;
+  color: var(--pale);
+}
+#settings-panel .inference {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+}
+#settings-panel .inference span {
+  flex: 1;
+}
+#settings-panel .inference strong {
+  font-size: 13px;
+}
+#settings-panel .limit {
+  padding-bottom: 8px;
+}
+#settings-panel .limit progress {
+  flex: 1;
+}
+.settings-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 100%;
+}
+.settings-empty svg {
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.phone-editor dialog.settings-dialog {
+  --inset: var(--gutter);
+  width: min(868px, 100%);
+  height: calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.phone-editor .settings-dialog .dialog-inner {
+  padding: 0;
+}
+.phone-editor .settings-dialog .dialog-title {
+  margin-bottom: 0;
+}
+.phone-editor .settings-choices nav button,
+.phone-editor .settings-search .icon {
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+@media (max-width: 700px) {
+  dialog.settings-dialog {
+    --inset: 16px;
+  }
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-rail {
+    padding: 10px var(--inset) 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    gap: 6px;
+  }
+  .settings-choices nav {
+    flex-direction: row;
+    scrollbar-width: none;
+  }
+  .settings-choices nav > span {
+    display: none;
+  }
+  .settings-picker {
+    display: grid;
+    position: relative;
+    flex: none;
+    place-items: center;
+    width: var(--touch, 40px);
+    color: var(--muted);
+    border-left: 1px solid var(--line);
+  }
+  .settings-picker select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+  }
+  .settings-picker:focus-within {
+    outline: 2px solid var(--accent);
+  }
+}

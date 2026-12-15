@@ -1,0 +1,351 @@
+.chat-tools,
+.provider,
+.usage,
+.usage button,
+.compose > div,
+.activity,
+.activity summary,
+.call-static,
+.call-file,
+.context-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat-tools {
+  padding: 7px 13px 0 17px;
+}
+.assistant-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.assistant-progress span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.assistant-progress svg {
+  flex-shrink: 0;
+  color: var(--pale);
+}
+.provider,
+.usage button {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.provider:hover,
+.usage button:hover {
+  color: var(--text);
+}
+.provider > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(145px, 38vw);
+}
+.provider i,
+.info-row i {
+  width: 7px;
+  height: 7px;
+  background: #777886;
+  border-radius: 50%;
+  margin-right: 2px;
+}
+.provider i.online,
+.info-row i.online {
+  background: var(--mint);
+}
+.chat,
+.inspector {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+}
+.chat > * {
+  flex-shrink: 0;
+}
+.welcome {
+  margin: auto 3px;
+  padding-bottom: 30px;
+  align-self: center;
+  max-width: 100%;
+  width: 258px;
+}
+.assistant-mark {
+  background: linear-gradient(135deg, #3c3158, #2d2541);
+  color: #c5adff;
+  border-radius: 12px;
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #50426a;
+  margin-bottom: 16px;
+}
+.assistant-mark .lucide[width] {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.65;
+}
+.welcome h2 {
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -0.75px;
+}
+.welcome p {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-top: 5px;
+  line-height: 1.55;
+}
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 23px;
+  align-items: flex-start;
+}
+.suggestions button {
+  color: #d7d7e1;
+  background: #222328;
+  border: 1px solid #33343b;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: left;
+  gap: 9px;
+}
+.suggestions svg {
+  color: var(--pale);
+}
+.suggestions button:hover {
+  border-color: #66568c;
+  background: #2d293a;
+}
+.message,
+.activity {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.message {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  margin: 9px 0;
+}
+.message.user {
+  align-self: flex-end;
+  background: #322c45;
+  padding: 10px 13px;
+  border-radius: 12px 12px 3px 12px;
+  max-width: 95%;
+  color: #eee7ff;
+}
+.activity {
+  font-size: 12px;
+  color: #bbbcc9;
+  align-items: flex-start;
+  padding: 1px 0;
+}
+.activity details,
+.call-static {
+  min-width: 0;
+  flex: 1;
+}
+.activity summary,
+.call-static {
+  min-height: 28px;
+  border-radius: 6px;
+  list-style: none;
+}
+.activity summary {
+  cursor: pointer;
+}
+.activity summary:hover,
+.activity details[open] summary {
+  color: var(--text);
+}
+.activity summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.activity summary::-webkit-details-marker {
+  display: none;
+}
+.activity .lucide {
+  width: 14px;
+  height: 14px;
+}
+.activity .done {
+  color: var(--mint);
+}
+.activity .failed,
+.chat-error {
+  color: #ffaea5;
+}
+.chat-error {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.chat-error svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.activity .disclose {
+  color: var(--muted);
+}
+.activity details[open] .disclose {
+  transform: rotate(90deg);
+}
+.call-title {
+  min-width: 0;
+}
+.call-count {
+  color: #d1c4ff;
+  background: var(--tint);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.call-list {
+  margin: 1px 0 8px 6px;
+  border-left: 1px solid #42434f;
+  list-style: none;
+  padding: 0 0 0 13px;
+}
+.call-list li {
+  padding: 6px 0;
+  line-height: 1.5;
+}
+.call-list li + li {
+  border-top: 1px solid var(--line);
+}
+.call-list li > div:first-child {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.call-list .lucide {
+  margin-block: 2px;
+}
+.call-number {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  min-width: 1.1em;
+}
+.call-file {
+  flex-shrink: 0;
+  gap: 3px;
+}
+.call-list .call-file {
+  margin-top: 6px;
+}
+.phone-editor .activity .call-file button {
+  min-height: var(--touch);
+}
+.phone-editor .activity .call-static {
+  min-height: 38px;
+}
+.compose {
+  margin: 8px 15px 0;
+  border-radius: 12px;
+  background: #121317;
+  border: 1px solid #41424d;
+  padding: 11px;
+  box-shadow: 0 3px 10px #0001;
+}
+.compose:focus-within {
+  border-color: #8d78c9;
+}
+.compose textarea {
+  width: 100%;
+  resize: none;
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  line-height: 1.6;
+  user-select: text;
+}
+.context-chip {
+  color: var(--pale);
+  font-size: 11px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  margin: 1px 0 8px;
+}
+.inference {
+  color: #adafbc;
+  padding: 3px 6px;
+  min-width: 0;
+  text-align: left;
+}
+.inference:hover:enabled {
+  background: var(--raised);
+  color: var(--text);
+}
+.inference span {
+  display: grid;
+  min-width: 0;
+}
+.inference strong,
+.inference small {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inference strong {
+  font-weight: 500;
+  color: var(--text);
+}
+.compose .send {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  color: #211933;
+  background: var(--accent);
+  border-radius: 8px;
+}
+.compose .send:disabled {
+  opacity: 0.75;
+}
+.compose .send svg {
+  stroke-width: 2.4;
+}
+.usage {
+  padding: 11px 16px 14px;
+  justify-content: space-between;
+  color: var(--quiet);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.usage button {
+  font-size: 11px;
+}
+.usage button .lucide {
+  width: 13px;
+}
+@media (max-height: 760px) {
+  .welcome {
+    padding-bottom: 5px;
+  }
+  .suggestions {
+    margin-top: 14px;
+  }
+  .suggestions button {
+    padding: 6px 12px;
+  }
+  .assistant-mark {
+    margin-bottom: 9px;
+  }
+}

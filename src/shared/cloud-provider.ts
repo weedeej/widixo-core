@@ -1,0 +1,25 @@
+export const openAI = 'https://api.openai.com/v1'
+export const openRouter = 'https://openrouter.ai/api/v1'
+export const defaultAuth = { authHeader: 'Authorization', authPrefix: 'Bearer' }
+
+export const batchModelMessage =
+  'OpenRouter runs this model through its Batch API. Choose a live model without “:batch” for interactive editing. Live pricing may be higher.'
+
+export function isOpenRouterBatch(baseUrl: string, model: string) {
+  return model.endsWith(':batch') && baseUrl.replace(/\/+$/, '').toLowerCase() === openRouter
+}
+
+// Only the public connection settings cross back from the API to the browser.
+export interface CloudConnection {
+  restoreError?: string
+  connected: boolean
+  providers: string[]
+  baseUrl: string
+  model: string
+  vision: boolean
+  authHeader: string
+  authPrefix: string
+  headerNames: string[]
+}
+
+export type CloudAccount = { id: string; email: string; method?: 'email' | 'google' }

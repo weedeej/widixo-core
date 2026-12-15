@@ -1,0 +1,142 @@
+.library .music-launch {
+  width: 100%;
+  min-height: var(--touch, 34px);
+  margin: 0 0 13px;
+  padding: 0 10px;
+  border: 1px solid #31514e;
+  color: #a6e9d9;
+  background: #1d3232;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.music-launch svg:last-child {
+  margin-left: auto;
+}
+.music-launch:hover {
+  border-color: #498276;
+  background: #24413e;
+}
+.library .asset > button:focus .thumbnail {
+  box-shadow: 0 0 0 2px var(--mint);
+}
+.music-form fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.music-form legend {
+  padding: 0;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+  color: #bbbbc7;
+}
+.music-form .music-prompt {
+  margin-top: 0;
+}
+.music-prompt textarea {
+  resize: vertical;
+  min-height: 58px;
+}
+.music-hint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.music-hint button {
+  color: var(--pale);
+  min-height: var(--touch, 26px);
+}
+.music-styles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.music-styles label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 0;
+  gap: 7px;
+  font-size: 12px;
+  border-radius: 9px;
+  color: #c7c7d2;
+  background: #202127;
+  border: 1px solid #383942;
+  cursor: pointer;
+}
+.music-styles label:hover {
+  background: var(--raised);
+}
+.music-styles label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: #deceff;
+}
+.music-styles label:has(:focus-visible) {
+  outline: 2px solid var(--pale);
+  outline-offset: 2px;
+}
+.music-styles input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.music-styles .lucide[width] {
+  width: 20px;
+  height: 20px;
+}
+.music-form .fields:not(.music-pitch) > .field:first-child {
+  flex: 1.35;
+}
+.music-duration {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.music-duration button {
+  color: var(--pale);
+  margin: -7px 0;
+  padding: 7px 2px;
+  font-size: 11px;
+}
+.music-duration button:hover {
+  text-decoration: underline;
+}
+.music-form .music-pitch {
+  display: grid;
+  grid-template-columns: 0.7fr 1fr 1.2fr;
+}
+.music-form .music-intensity {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+.music-intensity input {
+  flex: 1;
+  height: 28px;
+  margin: 0;
+}
+.music-intensity span {
+  width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+@media (max-width: 370px) {
+  .music-styles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .music-styles label {
+    flex-direction: row;
+  }
+}

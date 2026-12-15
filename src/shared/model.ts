@@ -1,0 +1,124 @@
+/** All times are seconds. Clip.start is absolute, keyframe/ramp times are clip-local. */
+export interface Music {
+  bpm: number
+  beats: number[]
+  downbeats: number[]
+  transients?: number[]
+  /** Energy and bands use uniform time bins spanning the source. */
+  energy: number[]
+  bands?: { bass: number; mid: number; high: number }[]
+  sections: { start: number; end: number; label: string }[]
+  confidence: number
+}
+
+export interface Media {
+  id: string
+  name: string
+  path: string
+  kind: 'video' | 'audio' | 'image'
+  /** Still images have duration 0 and may be held indefinitely. */
+  duration: number
+  width: number
+  height: number
+  fps: number
+  hasAudio: boolean
+  poster?: string
+  waveform?: number[]
+  context?: string
+  music?: Music
+  scenes?: number[]
+  motion?: { time: number; score: number }[]
+  transcript?: { start: number; end: number; text: string }[]
+}
+
+export interface SceneLayer {
+  id: string
+  kind: 'media' | 'text' | 'graphic'
+  mediaId?: string
+  sourceIn?: number
+  text?: string
+  graphic?: 'heart' | 'star' | 'tape' | 'circle' | 'line'
+  color?: string
+  fontSize?: number
+  /** Seconds relative to the start of the scene. */
+  start: number
+  duration: number
+  /** Center and size as fractions of the canvas. */
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation?: number
+  opacity?: number
+  fit?: 'cover' | 'contain'
+  motion?: 'none' | 'fade' | 'rise' | 'pop' | 'slide' | 'zoom' | 'write'
+  frame?: 'none' | 'paper' | 'instant'
+  /** Elapsed animation time before a left trim. */
+  offset?: number
+  /** Automatic layout slot retained when a trim removes another panel. */
+  panel?: number
+}
+
+export interface Scene {
+  layout: 'full' | 'split' | 'triptych' | 'prints' | 'canvas'
+  background?: string
+  layers: SceneLayer[]
+  panels?: number
+}
+
+export type Track = 'video' | 'audio' | 'title'
+export interface Clip {
+  id: string
+  track: Track
+  mediaId?: string
+  start: number
+  duration: number
+  sourceIn: number
+  speed: number
+  volume: number
+  /** Piecewise constant rates from each time until the next point. */
+  ramp?: { time: number; speed: number }[]
+  transition?: { type: 'fade' | 'white'; duration: number }
+  effect?: 'mono' | 'blur' | 'sharpen' | 'vignette'
+  grade?: { brightness: number; contrast: number; saturation: number }
+  keyframes?: { time: number; zoom: number }[]
+  text?: string
+  fontSize?: number
+  color?: string
+  position?: 'top' | 'center' | 'bottom'
+  decision?: { role: string; reason: string; locked?: boolean }
+  envelope?: { time: number; gain: number }[]
+  scene?: Scene
+}
+export interface Timeline {
+  width: number
+  height: number
+  fps: number
+  clips: Clip[]
+  renderer?: 'quick' | 'production'
+  direction?: import('./direction').Direction
+}
+export interface Project {
+  id: string
+  name: string
+  media: Media[]
+  timeline: Timeline
+}
+
+export function durationOf(timeline: Timeline) {
+  return timeline.clips.reduce((end, clip) => Math.max(end, clip.start + clip.duration), 0)
+}
+
+/** Include silent overlays when protecting, relinking or caching source files. */
+export function clipMediaIds(clip: Clip): string[] {
+  const ids = clip.mediaId ? [clip.mediaId] : []
+  for (const layer of clip.scene?.layers ?? []) {
+    if (layer.mediaId) ids.push(layer.mediaId)
+  }
+  return ids
+}
+
+export interface Command {
+  tool: string
+  args: Record<string, unknown>
+}

@@ -1,0 +1,111 @@
+.discover summary,
+.moment-back,
+.moment-mark {
+  color: var(--pale);
+  font-weight: 550;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 5px 0;
+}
+.discover .source-pool {
+  overflow-y: auto;
+  max-height: min(24vh, 180px);
+  margin: 8px 0;
+}
+.discover .source-pool label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 1px;
+  cursor: pointer;
+}
+.discover .source-pool span,
+.moment-list :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.discover form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.discover input[type='search'] {
+  flex: 1;
+}
+.moment-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 48vh;
+  overflow: auto;
+  gap: 4px;
+}
+.moment-list button {
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  gap: 10px;
+  min-width: 0;
+  background: #202127;
+}
+.moment-list button:hover {
+  background: var(--raised);
+}
+.discovery-tile,
+.moment-list img,
+.moment-list button > svg:first-child {
+  width: 64px;
+  height: 41px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+  color: var(--mint);
+}
+.moment-list span {
+  min-width: 0;
+  flex: 1;
+}
+.moment-list strong,
+.moment-name {
+  display: block;
+  font-weight: 560;
+}
+.moment-list small,
+.moment-list time {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.moment-list time {
+  color: var(--pale);
+  font-variant-numeric: tabular-nums;
+}
+.moment-name {
+  margin: 7px 0 12px;
+  overflow-wrap: anywhere;
+}
+.discover .unavailable {
+  color: #f3bc91;
+  display: block;
+}
+.discover .music-map {
+  max-height: 210px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.discover .music-map p {
+  margin-bottom: 7px;
+}
+.discover .music-map button {
+  padding: 6px 9px;
+  font-size: 12px;
+  margin: 0 5px 5px 0;
+  color: var(--pale);
+  background: var(--tint);
+}
+.phone-editor .discover .music-map button,
+.phone-editor .moment-back,
+.phone-editor .moment-mark {
+  min-height: 40px;
+}

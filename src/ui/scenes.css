@@ -1,0 +1,93 @@
+.ci-panel .scene-reason {
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+  gap: 8px;
+  padding: 5px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.scene-reason span {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  min-width: 0;
+}
+.scene-reason strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 3px;
+}
+.scene-reason svg {
+  color: var(--accent);
+}
+.scene-note,
+.scene-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.scene-note > div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.scene-layer {
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  padding: 3px;
+}
+.scene-layer.expanded {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.scene-fields {
+  margin: 7px 5px 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.scene-tools,
+.scene-tools button:first-child {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.scene-tools button:first-child {
+  min-width: 0;
+  flex: 1;
+  color: var(--text);
+  justify-content: flex-start;
+}
+.scene-tools button:first-child span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scene-tools button:first-child svg:nth-child(2),
+.ci-panel .scene-add {
+  color: var(--accent);
+}
+.scene-add option,
+.scene-add optgroup {
+  color: var(--text);
+}
+.scene-transform {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.scene-transform label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.scene-fields select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.ci-panel .scene-fields > select {
+  padding-right: 20px;
+}
+.phone-editor .ci-panel .scene-reason {
+  font-size: 14px;
+  align-items: center;
+}

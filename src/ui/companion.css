@@ -1,0 +1,55 @@
+.web-start,
+.companion-startup {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.web-start strong {
+  font-size: 14px;
+}
+.web-start small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.web-address {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  background: var(--base);
+  padding: 14px;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+.web-address > svg {
+  flex: none;
+  border-radius: 6px;
+}
+.web-address > div {
+  min-width: 0;
+  flex: 1;
+}
+.web-address .actions > span {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--pale);
+  user-select: all;
+}
+.web-address .actions {
+  flex-wrap: wrap;
+  margin-top: 0;
+}
+.web-address p {
+  margin: 7px 0 12px;
+}
+.web-trust summary {
+  font-size: 12px;
+  color: var(--pale);
+  cursor: pointer;
+}
+.web-trust code {
+  font-size: 12px;
+  user-select: all;
+}
+.web-trust[open] {
+  width: 100%;
+}

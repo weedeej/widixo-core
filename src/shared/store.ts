@@ -1,0 +1,297 @@
+import { validateTimeline } from './edit'
+import type { Media, Project, Timeline } from './model'
+import { clipMediaIds } from './model'
+import { candid, assertReusable, directionSchema, type CreativeTemplate } from './direction'
+import { validateDraft, type StoryDraft } from './production'
+import type { Message, Preferences, Usage, Workspace } from './bridge'
+import { appendMessage, priorDialogue, type ProjectMessage, type Turn } from '../main/assistant/dialogue'
+
+interface Library {
+  active: string
+  projects: Workspace['projects']
+  directions?: CreativeTemplate[]
+  settings: Preferences
+}
+interface Session {
+  story?: StoryDraft
+  version: 1
+  project: Project
+  undo: Timeline[]
+  redo: Timeline[]
+  checkpoints: (Workspace['checkpoints'][number] & { timeline: Timeline })[]
+  messages: ProjectMessage[]
+  usage: Usage
+}
+
+export interface StorageAdapter {
+  join(root: string, name: string): string
+  exists(file: string): boolean
+  mkdir(folder: string): void
+  read<T>(file: string): T
+  write(file: string, value: unknown): void
+}
+
+function empty(name: string): Session {
+  return {
+    version: 1,
+    project: {
+      id: crypto.randomUUID(),
+      name,
+      media: [],
+      timeline: { width: 1920, height: 1080, fps: 30, clips: [], renderer: 'production' },
+    },
+    undo: [],
+    redo: [],
+    checkpoints: [],
+    messages: [],
+    usage: { input: 0, cached: 0, output: 0, turns: 0 },
+  }
+}
+
+export class Store {
+  private session: Session
+  private library: Library
+  private readonly index: string
+  readonly cache: string
+  readonly exports: string
+  readonly isNew: boolean
+  onChange = (_state: Workspace) => {}
+
+  constructor(
+    readonly root: string,
+    private readonly storage: StorageAdapter,
+  ) {
+    this.index = storage.join(root, 'library.json')
+    this.cache = storage.join(root, 'cache')
+    this.exports = storage.join(root, 'exports')
+    for (const folder of [root, this.cache, this.exports]) storage.mkdir(folder)
+    this.isNew = !this.storage.exists(this.index)
+    if (this.isNew) {
+      this.session = empty('Untitled')
+      const { id, name } = this.project
+      this.library = {
+        active: id,
+        projects: [{ id, name }],
+        settings: { tourDone: false, model: '', linked: true },
+      }
+      this.storage.write(this.file(id), this.session)
+      this.storage.write(this.index, this.library)
+    } else {
+      this.library = this.storage.read(this.index)
+      this.session = this.load(this.library.active)
+    }
+  }
+
+  private file(id: string) {
+    return this.storage.join(this.root, id + '.json')
+  }
+  private load(id: string) {
+    if (!this.library.projects.some((p) => p.id === id)) throw new Error('Project not found')
+    const session = this.storage.read<Session>(this.file(id))
+    if (session.version !== 1 || session.project.id !== id) throw new Error('Incompatible project')
+    return session
+  }
+  fileExists(path: string) {
+    return this.storage.exists(path)
+  }
+
+  private observationsFile(projectId: string) {
+    if (projectId !== this.project.id) throw new Error('Project changed. Start a new edit.')
+    return this.storage.join(this.root, 'context-' + projectId + '.json')
+  }
+  readObservations(projectId: string) {
+    const file = this.observationsFile(projectId)
+    return this.storage.exists(file) ? this.storage.read<unknown>(file) : []
+  }
+  writeObservations(projectId: string, entries: unknown[]) {
+    this.storage.write(this.observationsFile(projectId), entries)
+  }
+
+  get project() {
+    return this.session.project
+  }
+  get settings() {
+    return this.library.settings
+  }
+  get directions() {
+    return [...(this.library.directions ?? []), candid]
+  }
+  get story() {
+    return this.session.story
+  }
+  requireStory(revision?: string) {
+    const story = this.story
+    if (!story || (revision && story.revision !== revision))
+      throw new Error('The rough cut changed. Open the latest storyboard.')
+    return story
+  }
+  stage(story?: StoryDraft) {
+    if (story) validateDraft(this.project, story)
+    let messages = this.session.messages
+    if (story && !this.story) {
+      // Only mark a brief when the turn actually created its draft.
+      const i = messages.findLastIndex((m) => m.role === 'user')
+      if (i >= 0) {
+        messages = messages.slice()
+        messages[i] = { ...messages[i], opensDraft: true }
+      }
+    }
+    this.save({ story, messages })
+  }
+  get messages() {
+    return this.session.messages
+  }
+  get snapshot(): Workspace {
+    const { project, undo, redo, checkpoints, messages, usage } = this.session
+    return {
+      project,
+      messages,
+      usage,
+      canUndo: !!undo.length,
+      canRedo: !!redo.length,
+      checkpoints: checkpoints.map(({ id, name, date }) => ({ id, name, date })),
+      projects: this.library.projects,
+      directions: this.directions,
+      story: this.story,
+      settings: this.settings,
+      missing: project.media.filter((m) => !this.storage.exists(m.path)).map((m) => m.id),
+    }
+  }
+  private save(patch: Partial<Session>) {
+    const next = { ...this.session, ...patch }
+    this.storage.write(this.file(next.project.id), next)
+    this.session = next
+    this.onChange(this.snapshot)
+  }
+  private update(patch: Partial<Library>, session = this.session) {
+    const next = { ...this.library, ...patch }
+    this.storage.write(this.index, next)
+    this.library = next
+    this.session = session
+    this.onChange(this.snapshot)
+  }
+  configure(settings: Partial<Preferences>) {
+    this.update({ settings: { ...this.settings, ...settings } })
+  }
+  create(name: string) {
+    const session = empty(name)
+    const { id } = session.project
+    this.storage.write(this.file(id), session)
+    this.update({ active: id, projects: [{ id, name }, ...this.library.projects] }, session)
+  }
+  switch(id: string) {
+    this.update({ active: id }, this.load(id))
+  }
+  rename(name: string) {
+    const project = { ...this.project, name }
+    this.save({ project })
+    this.update({
+      projects: this.library.projects.map((p) => (p.id === project.id ? { ...p, name } : p)),
+    })
+  }
+  putMedia(items: Media[], story?: StoryDraft) {
+    const map = new Map(this.project.media.map((m) => [m.id, m]))
+    for (const item of items) map.set(item.id, item)
+    const project = { ...this.project, media: [...map.values()] }
+    if (story) validateDraft(project, story)
+    this.save({ project, ...(story ? { story } : {}) })
+  }
+  removeMedia(id: string) {
+    const uses = (t: Timeline) => t.clips.some((c) => clipMediaIds(c).includes(id))
+    if (this.story && uses(this.story.timeline))
+      throw new Error('Remove this source from the rough cut first.')
+    if (uses(this.project.timeline)) throw new Error('Remove this source from the timeline first.')
+    if (this.session.checkpoints.some((c) => uses(c.timeline)))
+      throw new Error('A saved checkpoint uses this source.')
+    this.save({
+      project: { ...this.project, media: this.project.media.filter((m) => m.id !== id) },
+      undo: this.session.undo.filter((t) => !uses(t)),
+      redo: this.session.redo.filter((t) => !uses(t)),
+    })
+  }
+  commit(timeline: Timeline, acceptStory = false) {
+    const errors = validateTimeline({ ...this.project, timeline })
+    if (errors.length) throw new Error(errors.join(' '))
+    if (JSON.stringify(timeline) === JSON.stringify(this.project.timeline)) {
+      if (acceptStory) this.stage()
+      return
+    }
+    this.save({
+      ...(acceptStory ? { story: undefined } : {}),
+      project: { ...this.project, timeline },
+      undo: [...this.session.undo.slice(-99), this.project.timeline],
+      redo: [],
+    })
+  }
+  history(direction: 'undo' | 'redo') {
+    const stack = this.session[direction]
+    const timeline = stack.at(-1)
+    if (!timeline) throw new Error('Nothing to ' + direction)
+    const opposite = direction === 'undo' ? 'redo' : 'undo'
+    this.save({
+      project: { ...this.project, timeline },
+      [direction]: stack.slice(0, -1),
+      [opposite]: [...this.session[opposite], this.project.timeline],
+    })
+  }
+  checkpoint(name: string) {
+    const entry = { id: crypto.randomUUID(), name, date: Date.now(), timeline: this.project.timeline }
+    this.save({ checkpoints: [entry, ...this.session.checkpoints] })
+    return entry.id
+  }
+  restore(id: string) {
+    const entry = this.session.checkpoints.find((c) => c.id === id)
+    if (!entry) throw new Error('Checkpoint not found')
+    this.commit(entry.timeline)
+  }
+  removeCheckpoint(id: string) {
+    this.save({ checkpoints: this.session.checkpoints.filter((entry) => entry.id !== id) })
+  }
+  saveDirection(input: Omit<CreativeTemplate, 'id' | 'version'> & { id?: string; version?: number }) {
+    const current = this.directions.find((t) => t.id === input.id)
+    if (input.id && (!current || current.version !== input.version || current.id === candid.id))
+      throw new Error('Save a copy or reopen the latest template.')
+    const direction = directionSchema.parse(input.direction)
+    assertReusable(this.project, [input.name, ...Object.values(direction)])
+    const saved = {
+      id: current?.id ?? crypto.randomUUID(),
+      version: (current?.version ?? 0) + 1,
+      name: input.name,
+      direction,
+    }
+    this.update({
+      directions: [saved, ...(this.library.directions ?? []).filter((t) => t.id !== saved.id)],
+    })
+    return saved.id
+  }
+  removeDirection(id: string) {
+    this.update({ directions: (this.library.directions ?? []).filter((t) => t.id !== id) })
+  }
+  beginTurn(prompt: string, requestId?: string, origin: Turn = 'assistant') {
+    const history = priorDialogue(this.messages, origin)
+    this.save({
+      messages: appendMessage(this.messages, { role: 'user', text: prompt, requestId, origin }),
+    })
+    return history
+  }
+  log(message: Message) {
+    const origin =
+      message.role === 'assistant' ? this.messages.findLast((m) => m.role === 'user')?.origin : undefined
+    this.save({ messages: appendMessage(this.messages, { ...message, origin }) })
+  }
+  clearChat() {
+    this.save({ messages: [] })
+  }
+  recordTurn(delta: NonNullable<Usage['lastTurn']>) {
+    const u = this.session.usage
+    this.save({
+      usage: {
+        input: u.input + delta.input,
+        cached: u.cached + delta.cached,
+        output: u.output + delta.output,
+        turns: u.turns + 1,
+        lastTurn: delta,
+      },
+    })
+  }
+}

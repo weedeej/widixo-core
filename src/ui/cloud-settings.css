@@ -1,0 +1,213 @@
+.cloud-provider fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.cloud-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cloud-presets label {
+  margin-right: auto;
+}
+.cloud-presets button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 4px 9px;
+  color: var(--muted);
+  background: var(--raised);
+  font-size: 11.5px;
+}
+.cloud-presets button:hover:enabled,
+.cloud-auth-toggle:hover:enabled {
+  color: var(--text);
+}
+.cloud-presets button[aria-pressed='true'] {
+  color: var(--pale);
+  background: var(--tint);
+}
+.cloud-model {
+  position: relative;
+}
+.cloud-model-controls {
+  display: flex;
+  gap: 8px;
+}
+.cloud-model-controls input {
+  flex: 1;
+  min-width: 0;
+}
+.cloud-model-controls .btn {
+  height: auto;
+}
+.cloud-model small:empty {
+  display: none;
+}
+#cloud-model-list {
+  position: absolute;
+  z-index: 1;
+  inset: calc(100% + 4px) 0 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(180px, 28dvh);
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px #0006;
+}
+#cloud-model-list button {
+  display: block;
+  width: 100%;
+  min-height: var(--touch, 32px);
+  padding: 6px 8px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+#cloud-model-list button[aria-selected='true'] {
+  color: var(--mint);
+}
+#cloud-model-list button:hover,
+#cloud-model-list button[data-active='true'] {
+  background: var(--tint);
+  color: var(--pale);
+}
+.cloud-model-dialog #cloud-model-list {
+  position: static;
+  max-height: min(252px, 32dvh);
+  box-shadow: none;
+  background: var(--base);
+}
+.cloud-model-dialog #cloud-model-list button {
+  min-height: var(--touch, 35px);
+  font-size: 12.5px;
+}
+.cloud-model-dialog #cloud-model-list button[aria-selected='true'] {
+  background: #79f9d40c;
+}
+.cloud-model-dialog p strong {
+  color: var(--text);
+}
+.cloud-model-dialog .actions {
+  flex-wrap: wrap;
+}
+.cloud-model-dialog .field {
+  margin: 0;
+}
+.cloud-auth-fields,
+.cloud-header-row {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cloud-auth {
+  border-block: 1px solid var(--line);
+  margin-top: 12px;
+}
+.cloud-auth-toggle {
+  width: 100%;
+  justify-content: start;
+  color: var(--pale);
+  min-height: 36px;
+  font-size: 12px;
+}
+.cloud-auth-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.cloud-auth-toggle span {
+  font-size: 11px;
+  background: var(--tint);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.cloud-auth-fields {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+}
+.cloud-auth-fields .field {
+  margin-top: 0;
+}
+#cloud-headers > small {
+  display: block;
+  margin-top: 6px;
+}
+#cloud-headers > .btn {
+  margin: 10px 0;
+}
+.cloud-header-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  gap: 7px;
+  margin-top: 8px;
+  align-items: center;
+}
+.phone-editor .cloud-presets button {
+  font-size: 12.5px;
+  min-height: 36px;
+}
+.phone-editor .cloud-auth-toggle {
+  min-height: var(--touch);
+}
+@media (max-width: 760px) {
+  .cloud-header-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px;
+    margin-top: 12px;
+  }
+  .cloud-header-row button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+@media (max-width: 380px) {
+  .cloud-auth-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.cloud-vision {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 12.5px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.cloud-vision input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.cloud-vision + small {
+  display: block;
+  margin: 2px 0 16px 24px;
+}
+.cloud-account,
+.cloud-connection {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--base);
+  border: 1px solid var(--line);
+}
+.cloud-connection {
+  color: var(--mint);
+}
+.cloud-account {
+  flex-wrap: wrap;
+}
+.cloud-account > span {
+  flex-basis: 140px;
+  min-width: 0;
+}
+.cloud-connection > span {
+  min-width: 0;
+  color: var(--text);
+}
+.cloud-provider [role='alert'] {
+  color: #f7a5ac;
+}

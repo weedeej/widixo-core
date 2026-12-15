@@ -1,0 +1,179 @@
+.compose {
+  position: relative;
+  container-type: inline-size;
+}
+.compose .composer-toolbar {
+  gap: 4px;
+  margin-top: 3px;
+}
+.composer-triggers {
+  display: flex;
+  align-items: center;
+  background: #1e1f26;
+  border-radius: 7px;
+}
+.composer-triggers button {
+  font-weight: 550;
+  font-size: 14px;
+  color: var(--muted);
+  width: 26px;
+  height: 28px;
+}
+.composer-triggers button:hover:enabled,
+.composer-triggers button[aria-expanded='true'] {
+  background: var(--tint);
+  color: var(--pale);
+}
+@container (width < 288px) {
+  .composer-toolbar .inference > svg:first-child {
+    display: none;
+  }
+  .composer-toolbar .inference {
+    gap: 3px;
+  }
+}
+.compose .composer-context {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  margin: 0 0 6px;
+  scrollbar-width: thin;
+}
+.composer-context .context-chip {
+  flex: none;
+  margin: 0;
+}
+.composer-chip {
+  flex: none;
+  max-width: 95%;
+  padding: 4px 6px;
+  gap: 4px;
+  color: var(--pale);
+  background: var(--tint);
+  font-size: 11.5px;
+}
+.composer-chip[data-stale] {
+  color: #ffb8a4;
+  background: #3c292b;
+}
+.composer-chip:hover:enabled {
+  color: white;
+}
+.composer-chip span,
+.composer-menu [role='option'] :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-menu {
+  position: absolute;
+  z-index: 12;
+  inset: auto -1px calc(100% + 7px);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: #202127;
+  border: 1px solid #40424e;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px #0006;
+}
+.composer-menu header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 7px;
+  color: var(--muted);
+}
+.composer-menu header strong {
+  font-size: 11.5px;
+  color: var(--text);
+  font-weight: 550;
+}
+.composer-menu header button {
+  color: var(--pale);
+  font-size: 11px;
+  padding: 5px;
+}
+.composer-menu header button:hover {
+  background: var(--tint);
+}
+.composer-menu p,
+.composer-menu > small {
+  padding: 6px 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.composer-menu [role='listbox'] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.composer-menu [role='option'] {
+  width: 100%;
+  padding: 7px;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 9px;
+}
+.composer-menu [role='option']:hover {
+  background: #2a2c35;
+}
+.composer-menu [role='option'][aria-selected='true'] {
+  background: #38314e;
+}
+.composer-menu [role='option'] :is(i, img) {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: #30323d;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  flex: none;
+  color: var(--pale);
+}
+.composer-menu [aria-selected='true'] i {
+  background: #514270;
+  color: #e4d9ff;
+}
+.composer-menu [role='option'] span {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.composer-menu [role='option'] strong {
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.composer-menu [role='option'] small {
+  font-size: 11.5px;
+  color: #b5b5c1;
+}
+.composer-menu b {
+  color: var(--mint);
+  font-weight: 550;
+  font-size: 10px;
+  margin-left: auto;
+}
+.phone-editor .composer-triggers button {
+  width: clamp(34px, 10vw, 44px);
+  height: 42px;
+  font-size: 17px;
+}
+.phone-editor .composer-chip {
+  height: 34px;
+  font-size: 13px;
+}
+.phone-editor .composer-menu header button {
+  min-height: 36px;
+  min-width: 36px;
+  font-size: 12px;
+}
+.phone-editor .composer-menu [role='option'] {
+  min-height: 54px;
+}
+.phone-editor .composer-menu [role='option'] strong {
+  font-size: 14px;
+}
+.phone-editor .composer-menu [role='option'] small {
+  font-size: 12px;
+}

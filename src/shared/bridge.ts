@@ -1,0 +1,190 @@
+import type { Command, Project, Timeline } from './model'
+
+export interface Message {
+  role: 'user' | 'assistant' | 'tool' | 'error'
+  text: string
+  /** Local acknowledgement for the composer that submitted this message. */
+  requestId?: string
+  detail?: string
+  file?: string
+}
+export interface Tokens {
+  input: number
+  cached: number
+  output: number
+}
+export interface Usage extends Tokens {
+  turns: number
+  lastTurn?: Tokens & { toolCalls: number }
+}
+export interface DocumentState {
+  project: Project
+  messages: Message[]
+  usage: Usage
+  canUndo: boolean
+  canRedo: boolean
+  checkpoints: { id: string; name: string; date: number }[]
+}
+export interface Preferences {
+  tourDone: boolean
+  model: string
+  effort?: string
+  serviceTier?: string
+  linked: boolean
+}
+export interface Workspace extends DocumentState {
+  directions: import('./direction').CreativeTemplate[]
+  story?: import('./production').StoryDraft
+  projects: { id: string; name: string }[]
+  settings: Preferences
+  missing: string[]
+}
+export interface WorkshopStatus {
+  runtime: 'host'
+  node: boolean
+  bash: boolean
+  python: boolean
+  ready: boolean
+  detail: string
+  version: string
+  cpus: number
+  memoryGB: number
+  freeMemoryGB: number
+  freeGB: number
+}
+export interface Provider {
+  connected: boolean
+  label: string
+  models: string[]
+  defaultModel?: string
+  activeModel?: string
+  options?: ModelOptions[]
+  limits?: { percent: number; minutes: number; resetsAt?: number }[]
+}
+export interface Choice {
+  id: string
+  name: string
+  description?: string
+}
+export interface ModelOptions {
+  model: string
+  efforts: Choice[]
+  tiers: Choice[]
+  defaultEffort?: string
+  defaultTier?: string
+}
+export function optionsFor(provider: Provider, model: string) {
+  return provider.options?.find((entry) => entry.model === (model || provider.defaultModel))
+}
+export type Inference = Pick<Preferences, 'model' | 'effort' | 'serviceTier'>
+
+export function changeModel(provider: Provider, prefs: Inference, model: string) {
+  const choices = optionsFor(provider, model)
+  return {
+    model,
+    effort: choices?.efforts.some((c) => c.id === prefs.effort) ? prefs.effort : '',
+    serviceTier:
+      prefs.serviceTier === 'default' || choices?.tiers.some((c) => c.id === prefs.serviceTier)
+        ? prefs.serviceTier
+        : '',
+  }
+}
+export interface BriefQuestion {
+  question: string
+  choices: string[]
+}
+export type Progress = {
+  label: string
+  kind?: 'export'
+  fraction?: number
+  steerId?: string
+  brief?: { id: string; questions: BriefQuestion[] }
+}
+export interface EditorView {
+  projectId: string
+  panel?: 'assistant' | 'library' | 'inspector' | 'timeline'
+  dialog?: 'story' | 'history' | 'canvas' | 'export' | 'discover'
+  time?: number
+  clipId?: string
+  mediaIds?: string[]
+}
+export type Event =
+  | { type: 'view'; value: EditorView }
+  | { type: 'state'; value: Workspace }
+  | { type: 'progress'; value: Progress | null }
+  | { type: 'delta'; value: string }
+  | { type: 'provider'; value: Provider }
+export interface RenderResult {
+  file: string
+  timeline?: Timeline
+}
+export interface Desktop {
+  cloud?: boolean
+  asset?: (path: string) => string | undefined
+  mobile?: boolean
+  invoke: (tool: string, args?: Command['args']) => Promise<any>
+  drop: (files: File[]) => Promise<void>
+  listen: (callback: (event: Event) => void) => () => void
+  window: (action: 'minimize' | 'maximize' | 'close') => void
+}
+declare global {
+  interface Window {
+    widixo: Desktop
+  }
+}
+export const mediaExtensions = [
+  'mov',
+  'mp4',
+  'mkv',
+  'webm',
+  'avi',
+  'm4v',
+  'mpeg',
+  'mpg',
+  'ts',
+  'mts',
+  'm2ts',
+  'mxf',
+  'wmv',
+  'flv',
+  '3gp',
+  'ogv',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'bmp',
+  'gif',
+  'tif',
+  'tiff',
+  'avif',
+  'heic',
+  'wav',
+  'mp3',
+  'm4a',
+  'aif',
+  'aiff',
+  'aac',
+  'opus',
+  'ogg',
+  'flac',
+  'wma',
+]
+export function asset(path?: string) {
+  if (window.widixo.asset) return path ? window.widixo.asset(path) : undefined
+  if (window.widixo.mobile || window.widixo.cloud) return path ? '/media/' + path : undefined
+  return path ? 'cutline://local/?path=' + encodeURIComponent(path) : undefined
+}
+
+export interface CompanionStatus {
+  interfaces: { label: string; ip: string }[]
+  address?: string
+  pending?: { code: string; name: string }
+  connected?: string
+  canRemember: boolean
+  trusted: { id: string; name: string }[]
+  activeId?: string
+  startup?: { ip: string; label: string; web?: boolean }
+  web?: { url: string; fingerprint: string; expires: string; persisted: boolean }
+  warning?: string
+}

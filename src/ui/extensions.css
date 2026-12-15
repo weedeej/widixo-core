@@ -1,0 +1,240 @@
+.extensions {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.extensions[aria-busy='true'] {
+  cursor: progress;
+}
+.extensions p[role='alert'],
+.extensions .ext-warning {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #ffb2b9;
+  background: #3a252c;
+}
+.extensions .ext-warning {
+  display: flex;
+  gap: 9px;
+  color: #ffda99;
+  background: #382e21;
+}
+.ext-warning svg {
+  margin-top: 2px;
+}
+.extensions h4 small {
+  font-weight: 500;
+  font-size: 12px;
+}
+.extensions > .actions:first-child {
+  margin-top: 0;
+}
+.ext-open,
+.ext-row,
+.ext-search,
+.ext-manage,
+.ext-tools label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ext-row + .ext-row,
+.ext-tools label + label {
+  border-top: 1px solid var(--line);
+}
+.ext-open {
+  flex: 1;
+  padding: 11px 8px;
+  text-align: left;
+  white-space: normal;
+  color: var(--muted);
+}
+.ext-open:enabled:hover,
+.ext-tools label:hover {
+  background: var(--raised);
+}
+.ext-open:hover svg {
+  color: var(--pale);
+}
+.ext-summary {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--muted);
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ext-summary strong {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.ext-summary small,
+.ext-back {
+  color: var(--pale);
+}
+.ext-row > .ext-summary {
+  padding: 12px 0;
+  font-size: 13px;
+}
+.ext-row > .ext-summary strong {
+  font-size: 13.5px;
+}
+.ext-switch {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 34px;
+}
+.ext-switch::before,
+.ext-switch::after {
+  content: '';
+  position: absolute;
+  border-radius: 12px;
+}
+.ext-switch::before {
+  width: 32px;
+  height: 18px;
+  background: #515361;
+}
+.ext-switch::after {
+  width: 12px;
+  height: 12px;
+  left: 7px;
+  background: var(--text);
+}
+.ext-switch[aria-checked='true']::before {
+  background: var(--accent);
+}
+.ext-switch[aria-checked='true']::after {
+  left: 21px;
+  background: #251c3d;
+}
+.ext-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  margin-top: 26px;
+  padding: 26px 16px;
+  border: 1px dashed #42434f;
+  border-radius: 10px;
+}
+.ext-empty svg {
+  margin-bottom: 10px;
+  color: var(--pale);
+}
+.ext-empty p {
+  max-width: 340px;
+  margin: 6px 0 0;
+}
+.ext-manage {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.ext-confirm {
+  flex: 1 0 100%;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--base);
+}
+.ext-confirm p {
+  color: var(--text);
+  margin: 0;
+}
+.ext-confirm .actions {
+  margin-top: 10px;
+}
+.ext-back,
+.ext-link {
+  padding-block: 6px;
+  font-size: 12px;
+}
+.ext-back:enabled:hover,
+.ext-link:enabled:hover {
+  text-decoration: underline;
+}
+.ext-instructions {
+  white-space: pre-wrap;
+  font:
+    12.5px/1.65 'Inter Variable',
+    sans-serif;
+  background: var(--base);
+  padding: 16px;
+  border-radius: 8px;
+  user-select: text;
+}
+.ext-search {
+  color: var(--muted);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ext-search input {
+  flex: 1;
+  color: var(--text);
+}
+.skill-filter,
+.skill-source {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.skill-source input,
+.skill-filter select {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+}
+.skill-files summary {
+  cursor: pointer;
+  color: var(--pale);
+  padding-block: 6px;
+}
+.skill-files details {
+  padding-inline-start: 12px;
+}
+.ext-tools {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--base);
+  max-height: min(35vh, 265px);
+  overflow: auto;
+}
+.ext-tools label {
+  padding: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.ext-tools input {
+  flex: none;
+  margin: 2px 0 0;
+  width: 15px;
+  height: 15px;
+}
+.ext-tools input:disabled + span {
+  opacity: 0.6;
+}
+.ext-tools p {
+  margin: 10px;
+}
+.mcp-headers > .ext-row {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.mcp-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.mcp-header .btn {
+  padding-inline: 10px;
+}
