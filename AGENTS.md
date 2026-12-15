@@ -6,6 +6,16 @@ The timeline is the source of truth for non-destructive edits. Use validated com
 
 The applications install a copy of this package. After a core change, refresh the affected consumer before checking its behavior. Work in source files and keep build output out of Git.
 
+## Build and release
+
+For a completed product change, deliver a verified build unless the user narrows the scope. Skip version bumps, builds and restarts for documentation, instructions or tests alone unless requested.
+
+1. Bump the core patch version by default, update its lockfile and run `npm run build` for the core type check.
+2. Identify which apps use the changed code. Check their local dependency versions, lockfiles and companion peer range. Refresh installed copies with `npm ci` in the affected consumers, handling companion before desktop.
+3. Verify the behavior in the consuming apps. Follow their AGENTS.md instructions to produce the desktop and companion kit or rebuild and restart the standalone web preview, as applicable. A change used by both editions requires both workflows.
+
+Review and commit task changes separately in each affected repo. Push to the configured branches, verify the remote commits and check working trees for leftover changes. Preserve unrelated edits and repository visibility. Link verified deliverables and report any unfinished checks.
+
 ## Testing
 
 Run only targeted behavior checks for the change at hand. Do not run or save a full test suite or its output. Select individual test cases or a focused test file. Keep successful output to a short summary and inspect only the relevant failure details. Reuse passing results while the behavior and its dependencies are unchanged.
