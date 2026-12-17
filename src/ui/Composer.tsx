@@ -201,7 +201,7 @@ export function Composer({
   function submit() {
     if (pending || !prompt.trim()) return
     if (beforePicker.current) return dismiss()
-    // The Send button and hardware Enter both handle complete slash commands locally.
+    // Send and desktop Enter both handle complete slash commands locally.
     const command = commands.find((item) => item.name === prompt.trim().toLowerCase())
     if (command) {
       choose(command, { symbol: '/', start: 0, end: prompt.length, query: '' })
@@ -288,6 +288,7 @@ export function Composer({
       )}
       <textarea
         rows={mobile ? 2 : 3}
+        enterKeyHint={mobile ? 'enter' : undefined}
         maxLength={maxLength}
         aria-label={cloud ? 'Message Assistant' : 'Message Codex'}
         aria-autocomplete="list"
@@ -312,6 +313,8 @@ export function Composer({
         }}
         onKeyDown={(e) => {
           if (pending || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+          // Mobile keyboards send Enter for New Line, including while suggestions are open.
+          if (mobile && e.key === 'Enter') return
           if (trigger && e.key === 'Escape') {
             e.preventDefault()
             e.stopPropagation()

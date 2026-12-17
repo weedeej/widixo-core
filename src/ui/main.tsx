@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Progress, Provider, Workspace } from '../shared/bridge'
-import { clipMediaIds, durationOf, type Clip } from '../shared/model'
+import { clipMediaIds, durationOf, type Clip, type Timeline } from '../shared/model'
 import { EditorContext, IconButton, invoke, mobile, type Dialog, type Panel, useEditor } from './editor'
 import { Library } from './Library'
 import { Monitor } from './Monitor'
@@ -118,6 +118,12 @@ function describeError(e: unknown) {
     .slice(0, 450)
 }
 
+function sourcesAvailable(timeline: Timeline, unavailable: string[]) {
+  if (!unavailable.length) return true
+  const missing = new Set(unavailable)
+  return !timeline.clips.some((c) => clipMediaIds(c).some((id) => missing.has(id)))
+}
+
 function App() {
   const [state, setState] = useState<Workspace>()
   const [provider, setProvider] = useState<Provider>({
@@ -130,6 +136,7 @@ function App() {
   const [toast, setToast] = useState('')
   const [dialog, open] = useState<Dialog>()
   const [chosen, choose] = useState<TimelineTab>('timeline')
+  const [revealedPreview, revealPreview] = useState<string>()
   const [projectTime, setProjectTime] = useState(0)
   const [agentTime, setAgentTime] = useState(0)
   const [seekRevision, requestSeek] = useState(0)
@@ -151,11 +158,7 @@ function App() {
   const total = previewProject ? durationOf(previewProject.timeline) : 0
   const playable = useMemo(() => {
     if (!total || !state || !previewProject) return false
-    const missing = new Set(state.missing)
-    return (
-      !missing.size ||
-      !previewProject.timeline.clips.some((c) => clipMediaIds(c).some((id) => missing.has(id)))
-    )
+    return sourcesAvailable(previewProject.timeline, state.missing)
   }, [total, previewProject, state])
   const time = watching ? agentTime : projectTime
   const seekTo = watching ? setAgentTime : setProjectTime
@@ -312,6 +315,16 @@ function App() {
     setAgentTime(0)
     setPlaying(false)
   }, [state?.project.id])
+  useEffect(() => {
+    // Reveal the first playable change once. A later tab choice belongs to the user.
+    const id = state?.agent?.previewId
+    if (!state || !id || id === revealedPreview) return
+    const cut = timelineFor(state, 'agent')
+    if (!cut || !durationOf(cut) || !sourcesAvailable(cut, state.missing)) return
+    revealPreview(id)
+    switchTimeline('agent')
+    if (mobile) showPanel('timeline')
+  }, [state, revealedPreview])
   const previousTarget = useRef(state?.agent?.target)
   useLayoutEffect(() => {
     // Direct edits already live in project history when a turn ends. A
@@ -496,7 +509,7 @@ function App() {
         }}
       >
         {mobile ? (
-          <PhoneEditor key={state.project.id} brief={brief} />
+          <PhoneEditor key={state.project.id} brief={brief} revealedPreview={revealedPreview} />
         ) : (
           <>
             <Header />

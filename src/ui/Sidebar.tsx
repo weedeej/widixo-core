@@ -85,11 +85,6 @@ export function Sidebar() {
   const [draft, setDraft] = useState(emptyDraft)
   const [pending, setPending] = useState<string>()
   const input = useRef<HTMLTextAreaElement>(null)
-  const log = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (log.current)
-      log.current.scrollTop = mobile && !messages.length && !partial ? 0 : log.current.scrollHeight
-  }, [messages, partial, panel])
   useEffect(() => {
     setDraft(emptyDraft)
     setPending(undefined)
@@ -221,7 +216,7 @@ export function Sidebar() {
             )}
           </div>
           <StoryLink />
-          <div className="chat" ref={log}>
+          <ChatHistory key={project.id + ':' + !!messages.length} messages={messages} partial={partial}>
             {!messages.length && (
               <div className="welcome">
                 <div className="assistant-mark">
@@ -250,8 +245,7 @@ export function Sidebar() {
                 </div>
               </div>
             )}
-            <ChatHistory messages={messages} partial={partial} />
-          </div>
+          </ChatHistory>
           <Composer key={project.id} {...{ draft, setDraft, input, send }} pending={!!pending} />
           <div className="usage">
             <button

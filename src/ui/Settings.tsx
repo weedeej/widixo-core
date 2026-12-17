@@ -139,9 +139,9 @@ function DataSharing() {
         included in the turn total. You can skip any question or let the agent decide.
       </p>
       <p>
-        Widixo sends your request, editing instructions and tool definitions. It can include up to 10
-        project messages, including the opening brief and recent feedback, plus the project name,
-        filenames, media notes, analysis summaries, timeline, selection and playhead.
+        Widixo sends your request, editing instructions and tool definitions. It can include recent
+        dialogue and summaries of earlier messages, plus the project name, filenames, media notes,
+        analysis summaries, timeline, selection and playhead.
       </p>
       <p>
         Up to five sources supply images initially. When surveying footage, Codex can receive sampled
@@ -165,8 +165,9 @@ function DataSharing() {
       </p>
       <h4>Skills and MCP servers</h4>
       <p>
-        Using a skill shares its instructions with Codex. An MCP tool can send arguments to its server
-        and return results to Codex. Only enable sources you trust.
+        Codex can find enabled skills and approved MCP tools and reuse them in follow-ups. Skills share
+        their instructions with Codex. MCP tools can send arguments to their server and return results to
+        Codex. Only enable sources you trust.
       </p>
     </>
   )

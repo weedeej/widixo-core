@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, CircleAlert, Download, Film, FolderOpen } from 'lucide-react'
 import type { Message } from '../shared/bridge'
 import type { Project } from '../shared/model'
@@ -90,6 +90,7 @@ function CallGroup({ row, project }: { row: Activity; project: Project }) {
 }
 
 function Bubble({ message, pending }: { message: Message; pending?: boolean }) {
+  if (message.compacted) return <div className="context-status">Context Compacted</div>
   if (message.role === 'error')
     return (
       <div className="message chat-error">
@@ -110,24 +111,102 @@ function Bubble({ message, pending }: { message: Message; pending?: boolean }) {
   )
 }
 
-export function ChatHistory({ messages, partial }: { messages: Message[]; partial: string }) {
-  const { project } = useEditor()
+type Page = { messageOffset: number; messages: Message[] }
+
+export function ChatHistory({
+  messages,
+  partial,
+  children,
+}: {
+  messages: Message[]
+  partial: string
+  children?: ReactNode
+}) {
+  const { project, run, messageOffset = 0, compacting } = useEditor()
+  const log = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const prepend = useRef<{ height: number; top: number } | undefined>(undefined)
+  const [loading, setLoading] = useState(false)
+  const [history, setHistory] = useState<Page>()
+
+  // While someone reads earlier replies, retain rows sliding off the live page.
+  // A fresh snapshot after reconnect may be disjoint. Never bridge a gap.
+  const page = useMemo(() => {
+    const count = history ? messageOffset - history.messageOffset : 0
+    if (!history || count < 0 || count > history.messages.length) return { messageOffset, messages }
+    return {
+      messageOffset: history.messageOffset,
+      messages: [...history.messages.slice(0, count), ...messages],
+    }
+  }, [history, messages, messageOffset])
+
+  async function loadOlder() {
+    const before = page.messageOffset
+    follow.current = false
+    setLoading(true)
+    setHistory(page)
+    const older: Page | undefined = await run('older_messages', { projectId: project.id, before })
+    setLoading(false)
+    const node = log.current
+    if (!node || !older?.messages.length || older.messageOffset + older.messages.length !== before)
+      return
+    prepend.current = { height: node.scrollHeight, top: node.scrollTop }
+    setHistory((current) =>
+      current?.messageOffset === before
+        ? { messageOffset: older.messageOffset, messages: [...older.messages, ...current.messages] }
+        : current,
+    )
+  }
+  useLayoutEffect(() => {
+    const node = log.current!
+    if (prepend.current) {
+      node.scrollTop = prepend.current.top + node.scrollHeight - prepend.current.height
+      prepend.current = undefined
+    } else if (follow.current && !loading) {
+      node.scrollTop = mobile && !messages.length && !partial ? 0 : node.scrollHeight
+    }
+    if (
+      history &&
+      (history.messageOffset !== page.messageOffset || history.messages.length !== page.messages.length)
+    )
+      setHistory(follow.current && !loading ? undefined : page)
+  }, [page, partial, compacting, history, loading])
+
   // Playback ticks and streamed text don't require parsing stored activity again.
-  const rows = useMemo(
-    () =>
-      groupMessages(messages).map((row, i) =>
-        'calls' in row ? (
-          <CallGroup key={i + '-' + row.tool} row={row} project={project} />
-        ) : (
-          <Bubble key={i} message={row} />
-        ),
-      ),
-    [messages, project],
-  )
+  const rows = useMemo(() => {
+    let index = page.messageOffset
+    return groupMessages(page.messages).map((row) => {
+      const key = index
+      if ('calls' in row) {
+        index += row.calls.length
+        return <CallGroup key={key} row={row} project={project} />
+      }
+      index++
+      return <Bubble key={key} message={row} />
+    })
+  }, [page, project])
   return (
-    <>
+    <div
+      className="chat"
+      ref={log}
+      onScroll={({ currentTarget: node }) => {
+        follow.current = Math.ceil(node.scrollTop + node.clientHeight) >= node.scrollHeight
+        if (!follow.current && !history) setHistory(page)
+      }}
+    >
+      {children}
+      {page.messageOffset > 0 && (
+        <button type="button" className="btn load-older" disabled={loading} onClick={loadOlder}>
+          Load older conversation
+        </button>
+      )}
       {rows}
+      {compacting && (
+        <div className="context-status" role="status">
+          Context Compacting
+        </div>
+      )}
       {partial && <Bubble message={{ role: 'assistant', text: partial }} pending />}
-    </>
+    </div>
   )
 }

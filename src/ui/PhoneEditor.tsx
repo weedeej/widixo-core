@@ -55,11 +55,20 @@ function PreviewHandle({ hidden, change }: { hidden: boolean; change: (hidden: b
   )
 }
 
-export function PhoneEditor({ brief }: { brief?: ReactNode }) {
+export function PhoneEditor({
+  brief,
+  revealedPreview,
+}: {
+  brief?: ReactNode
+  revealedPreview?: string
+}) {
   const { project, open, run, canUndo, canRedo, progress, panel, setPanel, setPlaying, timelineTab } =
     useEditor()
   const shell = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (revealedPreview) setExpanded(false)
+  }, [revealedPreview])
   function expandPane(value: boolean) {
     if (value) setPlaying(false)
     setExpanded(value)

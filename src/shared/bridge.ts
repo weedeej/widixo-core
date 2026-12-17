@@ -5,6 +5,9 @@ export interface Message {
   text: string
   /** Local acknowledgement for the composer that submitted this message. */
   requestId?: string
+  /** Host-only, validated selections. Chat text alone cannot grant a tool. */
+  extensions?: import('./extensions').Reference[]
+  compacted?: boolean
   detail?: string
   file?: string
 }
@@ -20,6 +23,8 @@ export interface Usage extends Tokens {
 export interface DocumentState {
   project: Project
   messages: Message[]
+  messageOffset?: number
+  compacting?: boolean
   usage: Usage
   canUndo: boolean
   canRedo: boolean
@@ -36,7 +41,13 @@ export interface Preferences {
 export type AgentTarget = 'project' | 'story' | 'empty'
 export interface Workspace extends DocumentState {
   /** Only present during an assistant edit. The original is sent once the cut diverges. */
-  agent?: { target: AgentTarget; original?: Timeline; activityStart: number }
+  agent?: {
+    target: AgentTarget
+    original?: Timeline
+    activityStart: number
+    /** Stable for this edit once the agent has changed the cut being previewed. */
+    previewId?: string
+  }
   directions: import('./direction').CreativeTemplate[]
   story?: import('./production').StoryDraft
   projects: { id: string; name: string }[]

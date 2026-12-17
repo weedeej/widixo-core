@@ -146,7 +146,7 @@ export function useSuggestions(
             ref,
             name,
             icon: Plug,
-            detail: 'MCP · ' + (chatText(servers.get(ref.id) || '') || 'Use for this message'),
+            detail: 'MCP · ' + (chatText(servers.get(ref.id) || '') || 'Enabled server'),
           }
         const clip = ref.kind === 'clip' ? clips.get(ref.id) : undefined
         const source = media.get(clip ? clip.mediaId || '' : ref.id)

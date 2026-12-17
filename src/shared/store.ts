@@ -4,7 +4,20 @@ import { clipMediaIds } from './model'
 import { candid, assertReusable, directionSchema, type CreativeTemplate } from './direction'
 import { validateDraft, type StoryDraft } from './production'
 import type { AgentTarget, Message, Preferences, Usage, Workspace } from './bridge'
-import { appendMessage, priorDialogue, type ProjectMessage, type Turn } from '../main/assistant/dialogue'
+import {
+  compactDialogue,
+  estimateTokens,
+  historyBudget,
+  priorDialogue,
+  remembered,
+  type ContextOptions,
+  type ConversationMemory,
+  type Dialogue,
+  type ProjectMessage,
+  type Turn,
+} from '../main/assistant/dialogue'
+
+const chatPageSize = 50
 
 interface Library {
   active: string
@@ -20,6 +33,7 @@ interface Session {
   redo: Timeline[]
   checkpoints: (Workspace['checkpoints'][number] & { timeline: Timeline })[]
   messages: ProjectMessage[]
+  memory?: ConversationMemory
   usage: Usage
 }
 
@@ -49,8 +63,16 @@ function empty(name: string): Session {
 }
 
 export class Store {
+  private compacting = false
+  private scope = 'project'
   private session: Session
-  private edit?: { target: AgentTarget; original: Timeline; prior: Set<Message> }
+  private edit?: {
+    target: AgentTarget
+    original: Timeline
+    originalDraft?: Timeline
+    start: number
+    id: string
+  }
   private library: Library
   private readonly index: string
   readonly cache: string
@@ -124,13 +146,34 @@ export class Store {
   // for comparison, outside the saved session, undo stack and sync documents.
   get agent(): Workspace['agent'] {
     if (!this.edit) return
-    const { original, target, prior } = this.edit
-    // Corrections also appear as user messages, and older calls can roll off the log.
-    const activityStart = this.messages.findLastIndex((m) => prior.has(m)) + 1
-    return { target, activityStart, original: original === this.project.timeline ? undefined : original }
+    const { original, originalDraft, target, start, id } = this.edit
+    const activityStart = Math.max(0, start - this.messageOffset)
+    const before = target === 'project' ? original : originalDraft
+    const cut = target === 'project' ? this.project.timeline : this.story?.timeline
+    // Reading an existing cut or changing creative guidance alone isn't new footage.
+    const changed =
+      target !== 'empty' &&
+      cut &&
+      (cut.clips !== before?.clips ||
+        cut.width !== before.width ||
+        cut.height !== before.height ||
+        cut.fps !== before.fps ||
+        cut.renderer !== before.renderer)
+    return {
+      target,
+      activityStart,
+      original: original === this.project.timeline ? undefined : original,
+      previewId: changed ? id : undefined,
+    }
   }
   async withAgent<T>(target: AgentTarget, work: () => Promise<T>): Promise<T> {
-    this.edit = { target, original: this.project.timeline, prior: new Set(this.messages) }
+    this.edit = {
+      target,
+      original: this.project.timeline,
+      originalDraft: this.story?.timeline,
+      start: this.messages.length,
+      id: crypto.randomUUID(),
+    }
     try {
       this.onChange(this.snapshot)
       return await work()
@@ -166,12 +209,31 @@ export class Store {
   get messages() {
     return this.session.messages
   }
+  private get messageOffset() {
+    return Math.max(0, this.messages.length - chatPageSize)
+  }
+  olderMessages(projectId: unknown, before: unknown) {
+    if (projectId !== this.project.id) throw new Error('Project changed. Reopen the conversation.')
+    if (
+      typeof before !== 'number' ||
+      !Number.isSafeInteger(before) ||
+      before < 0 ||
+      before > this.messages.length
+    )
+      throw new Error('This conversation has changed.')
+    const messageOffset = Math.max(0, before - chatPageSize)
+    const messages = this.messages
+      .slice(messageOffset, before)
+      .map(({ extensions, ...message }) => message)
+    return { messages, messageOffset }
+  }
   get snapshot(): Workspace {
     const { project, undo, redo, checkpoints, messages, usage } = this.session
     return {
       project,
       agent: this.agent,
-      messages,
+      ...this.olderMessages(project.id, messages.length),
+      compacting: this.compacting,
       usage,
       canUndo: !!undo.length,
       canRedo: !!redo.length,
@@ -293,20 +355,64 @@ export class Store {
   removeDirection(id: string) {
     this.update({ directions: (this.library.directions ?? []).filter((t) => t.id !== id) })
   }
-  beginTurn(prompt: string, requestId?: string, origin: Turn = 'assistant') {
+  beginTurn(
+    prompt: string,
+    requestId?: string,
+    origin: Turn = 'assistant',
+    extensions?: Message['extensions'],
+  ) {
     const history = priorDialogue(this.messages, origin)
+    const draft = this.messages.findLastIndex((m) => m.opensDraft)
+    this.scope =
+      origin === 'revision' && this.messages[draft]?.origin === 'template'
+        ? 'draft-' + draft
+        : origin === 'assistant' || origin === 'revision'
+          ? 'project'
+          : origin
     this.save({
-      messages: appendMessage(this.messages, { role: 'user', text: prompt, requestId, origin }),
+      messages: [
+        ...this.messages,
+        { role: 'user', text: prompt, requestId, origin, ...(extensions?.length && { extensions }) },
+      ],
     })
     return history
   }
   log(message: Message) {
     const origin =
       message.role === 'assistant' ? this.messages.findLast((m) => m.role === 'user')?.origin : undefined
-    this.save({ messages: appendMessage(this.messages, { ...message, origin }) })
+    this.save({ messages: [...this.messages, { ...message, origin }] })
   }
   clearChat() {
-    this.save({ messages: [] })
+    this.save({ messages: [], memory: undefined })
+  }
+  private get memory() {
+    const memory = this.session.memory
+    return memory?.scope === this.scope ? memory : undefined
+  }
+  recentContext(history: Dialogue) {
+    return remembered(history, this.memory)
+  }
+  setCompacting(active: boolean, completed = false) {
+    this.compacting = active
+    if (completed) this.log({ role: 'assistant', text: '', compacted: true })
+    else this.onChange(this.snapshot)
+  }
+  async contextFor(history: Dialogue, options: ContextOptions): Promise<Dialogue> {
+    if (!history.length) return []
+    const current = this.recentContext(history)
+    if (estimateTokens(current) <= (options.budget ?? historyBudget)) return current
+    this.setCompacting(true)
+    try {
+      const result = await compactDialogue(history, this.memory, this.scope, options)
+      this.compacting = false
+      this.save({
+        memory: result.memory,
+        messages: [...this.messages, { role: 'assistant', text: '', compacted: true }],
+      })
+      return result.history
+    } finally {
+      if (this.compacting) this.setCompacting(false)
+    }
   }
   recordTurn(delta: NonNullable<Usage['lastTurn']>) {
     const u = this.session.usage

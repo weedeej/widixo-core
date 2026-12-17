@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   CloudUpload,
@@ -18,13 +18,7 @@ import { asset } from '../shared/bridge'
 import { clipMediaIds, durationOf } from '../shared/model'
 import { format, IconButton, invoke, mobile, stamp, useEditor } from './editor'
 import { cloud } from './cloud-mode'
-
-interface Proxy {
-  file: string
-  start: number
-  length: number
-  key: string
-}
+import { covers, previewBuffer, type Preview } from './preview-buffer'
 import { BrowserPreview as LocalPreview } from './preview-port'
 export function Monitor() {
   const {
@@ -50,10 +44,10 @@ export function Monitor() {
   const stage = useRef<HTMLElement>(null)
   const [muted, mute] = useState(false)
   const [expanded, expand] = useState(false)
-  const [proxy, setProxy] = useState<Proxy>()
-  const [error, setError] = useState('')
+  const [buffer, setBuffer] = useState<{ key: string; files: Preview[] }>()
+  const [failed, setFailed] = useState<{ key: string; time: number; reason: string }>()
+  const [playerError, setError] = useState('')
   const [attempt, retry] = useState(0)
-  const chunk = Math.floor(Math.min(time, Math.max(0, total - 0.001)) / 30)
   const key = useMemo(() => {
     // Generating a new score or importing unused media doesn't change this preview.
     const used = new Set(timeline.clips.flatMap(clipMediaIds))
@@ -61,13 +55,16 @@ export function Monitor() {
     return JSON.stringify([
       project.id,
       timeline,
-      chunk,
+      timelineTab,
       missing.filter((id) => used.has(id)),
       sources,
       attempt,
     ])
-  }, [project.id, timeline, chunk, missing, media, attempt])
-  const ready = proxy && proxy.key === key
+  }, [project.id, timeline, timelineTab, missing, media, attempt])
+  const files = buffer?.key === key ? buffer.files : []
+  const { current: proxy, request } = previewBuffer(files, cloud ? 0 : time, total)
+  const error =
+    playerError || (!proxy && failed?.key === key && failed.time === request ? failed.reason : '')
   const frame = 1 / fps
   const clip = clips.find((c) => c.track === 'video' && c.start <= time && c.start + c.duration > time)
   const poster = media.find((m) => m.id === clip?.mediaId)?.poster
@@ -88,51 +85,57 @@ export function Monitor() {
     return () => window.removeEventListener('keydown', exit, true)
   }, [expanded])
   useEffect(() => {
+    if (!cloud && error) setPlaying(false)
+  }, [error])
+  useEffect(() => {
     if (cloud) {
       if (!total) setError('')
       return
     }
     let live = true
-    setError('')
-    if (total === 0) {
-      setProxy(undefined)
-      return
-    }
-    if (ready) return
+    if (!proxy) setError('')
+    if (!total || request === undefined) return
+    setFailed(undefined)
     const requestId = crypto.randomUUID()
     let pending = false
-    const timer = setTimeout(() => {
-      pending = true
-      invoke('preview', { time: chunk * 30, requestId, tab: timelineTab })
-        .then((result) => {
-          if (!live) return
-          if (!result) throw new Error('Preview interrupted. Please retry.')
-          setProxy({ ...result, key })
-        })
-        .finally(() => {
-          pending = false
-        })
-        .catch((e) => {
-          if (live) {
-            setPlaying(false)
-            setError(
-              String(e)
-                .replace(/^.*?'command': Error: /, '')
-                .slice(0, 270),
-            )
-          }
-        })
-    }, 180)
+    const timer = setTimeout(
+      () => {
+        pending = true
+        invoke('preview', { time: request, requestId, tab: timelineTab, progressive: true })
+          .then((result) => {
+            if (!live) return
+            if (!result || !covers(result, request, total))
+              throw new Error('Preview interrupted. Please retry.')
+            setBuffer({ key, files: proxy ? [proxy, result] : [result] })
+          })
+          .finally(() => {
+            pending = false
+          })
+          .catch((e) => {
+            if (live) {
+              // A failed background request need not interrupt the playing file.
+              setFailed({
+                key,
+                time: request,
+                reason: String(e)
+                  .replace(/^.*?'command': Error: /, '')
+                  .slice(0, 270),
+              })
+            }
+          })
+      },
+      proxy ? 0 : 180,
+    )
     return () => {
       live = false
       clearTimeout(timer)
       if (pending) void invoke('stop_preview', { requestId })
     }
-  }, [key, timelineTab])
+  }, [key, request])
 
   function align() {
     const v = video.current
-    if (!v || !ready || !v.readyState) return
+    if (!v || !proxy || !v.readyState) return
     // Android needs a tiny seek to clear the source poster. Let WebKit load
     // the first frame without an initial seek while it has metadata only.
     const first = mobile && 'CutlineAndroid' in window ? 0.001 : 0
@@ -140,10 +143,14 @@ export function Monitor() {
     if (Math.abs(v.currentTime - target) > (playing ? 0.12 : 0.0005)) v.currentTime = target
   }
   // A delayed playback sample must never seek the decoder back to an old frame.
-  useEffect(align, [seekRevision, ready])
-  useEffect(() => {
+  useLayoutEffect(align, [seekRevision, proxy])
+  useLayoutEffect(() => {
     const v = video.current
-    if (!v || !ready) return
+    if (!v || !proxy) return
+    if (v.error) {
+      setError('Could not open this preview. Retry to reload it.')
+      return
+    }
     if (!playing) {
       v.pause()
       align()
@@ -169,7 +176,7 @@ export function Monitor() {
       cancelAnimationFrame(handle)
       v.pause()
     }
-  }, [playing, ready, proxy?.file])
+  }, [playing, proxy])
   const cuts = [
     ...new Set([0, ...clips.filter((c) => c.track === 'video').map((c) => c.start), total]),
   ].sort((a, b) => a - b)
@@ -213,38 +220,43 @@ export function Monitor() {
           <Suspense fallback={<LoaderCircle className="spin" />}>
             <LocalPreview key={attempt} muted={muted} onError={setError} />
           </Suspense>
-        ) : ready ? (
-          <video
-            key={proxy.file}
-            ref={video}
-            src={asset(proxy.file)}
-            poster={mobile ? asset(poster) : undefined}
-            muted={muted}
-            playsInline
-            preload="auto"
-            onClick={play}
-            onLoadedMetadata={align}
-            onError={(event) => {
-              const code = event.currentTarget.error?.code
-              setError(
-                code === 2
-                  ? 'Preview transfer interrupted. Check the connection and retry.'
-                  : code === 3
-                    ? 'The player could not decode this preview. Retry to reload it.'
-                    : 'Could not open this preview. Retry to reload it.',
-              )
-              setPlaying(false)
-            }}
-            onEnded={() => {
-              const end = proxy.start + proxy.length
-              if (end >= total - 0.001) setPlaying(false)
-              seek(end)
-            }}
-          />
+        ) : proxy ? (
+          files.map((file) => (
+            <video
+              key={file.file}
+              ref={file === proxy ? video : undefined}
+              src={asset(file.file)}
+              hidden={file !== proxy}
+              poster={mobile && file === proxy ? asset(poster) : undefined}
+              muted={muted || file !== proxy}
+              playsInline
+              preload="auto"
+              onClick={play}
+              onLoadedMetadata={file === proxy ? align : undefined}
+              onError={(event) => {
+                if (file !== proxy) return
+                const code = event.currentTarget.error?.code
+                setError(
+                  code === 2
+                    ? 'Preview transfer interrupted. Check the connection and retry.'
+                    : code === 3
+                      ? 'The player could not decode this preview. Retry to reload it.'
+                      : 'Could not open this preview. Retry to reload it.',
+                )
+                setPlaying(false)
+              }}
+              onEnded={() => {
+                if (file !== proxy) return
+                const end = proxy.start + proxy.length
+                if (end >= total - 0.001) setPlaying(false)
+                seek(end)
+              }}
+            />
+          ))
         ) : (
           poster && <img src={asset(poster)} alt="" className="placeholder" />
         )}
-        {!!total && !cloud && !ready && !error && (
+        {!!total && !cloud && !proxy && !error && (
           <div className="rendering">
             <LoaderCircle className="spin" /> Preparing preview
           </div>

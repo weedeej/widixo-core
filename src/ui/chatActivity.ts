@@ -60,6 +60,7 @@ const volume = (n: unknown) => (n === 0 ? 'Muted' : percent(n))
 // conversation even when a task fails or an older detail was truncated.
 const productionSteps: Record<string, [label: string, failure: string]> = {
   mcp_tool: ['Use connected tool', 'The connected tool could not complete this request.'],
+  open_extension: ['Load extension', 'The selected extension is unavailable.'],
   workshop_status: ['Check production workspace', 'Check Node.js and npm on your desktop.'],
   prepare_workshop: ['Prepare workspace', 'Check Node.js, npm and your internet connection.'],
   run_script: ['Run production task', 'The production task could not finish.'],

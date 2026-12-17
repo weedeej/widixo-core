@@ -106,6 +106,39 @@ test('rendered chat starts collapsed and retains every review and download actio
   assert.doesNotMatch(html, /clipId|&quot;|<pre|\.mp4|\{|76dc4e54/)
 })
 
+test('chat retains the original replies around compaction and offers older messages only when available', async (t) => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { widixo: { mobile: true } },
+  })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  const { EditorContext } = await import('./editor')
+  const { ChatHistory } = await import('./ChatHistory')
+  const messages: Message[] = [
+    { role: 'user', text: 'Keep the opening.' },
+    { role: 'assistant', text: '', compacted: true },
+    { role: 'assistant', text: 'The opening is unchanged.' },
+  ]
+  const render = (messageOffset: number, compacting: boolean) =>
+    renderToStaticMarkup(
+      createElement(
+        EditorContext.Provider,
+        { value: { project, messageOffset, compacting } as ContextType<typeof EditorContext> },
+        createElement(ChatHistory, { messages, partial: '' }),
+      ),
+    )
+  const paged = render(1, true)
+  assert.match(
+    paged,
+    /Load older conversation.*Keep the opening\..*Context Compacted.*The opening is unchanged\..*Context Compacting/,
+  )
+  const full = render(0, false)
+  assert.match(full, /Keep the opening\..*Context Compacted.*The opening is unchanged\./)
+  assert.doesNotMatch(full, /Load older conversation|Context Compacting|Technical details omitted/)
+})
+
 test('adjacent calls share one row, keep failures and artifacts, and never span replies', () => {
   const first = { ...tool('render preview', { time: 0 }), file: 'one' }
   const retry: Message = { role: 'error', text: 'render preview', detail: 'Missing media' }
