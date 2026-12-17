@@ -189,6 +189,7 @@ export class ProductionSession {
     selectPool(this.store, draft.selection, true)
     this.workspace = draft.workspace ?? this.scope(draft.selection)
     this.active = true
+    this.store.followStoryboard()
     return {
       data: {
         revision: draft.revision,

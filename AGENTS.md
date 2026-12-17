@@ -6,6 +6,8 @@ The timeline is the source of truth for non-destructive edits. Use validated com
 
 The applications install a copy of this package. After a core change, refresh the affected consumer before checking its behavior. Work in source files and keep build output out of Git.
 
+Always follow the current design scheme for UI primitives and components. Reuse the shared components, theme tokens and interaction styles in both light and dark modes.
+
 ## Build and release
 
 For a completed product change, deliver a verified build unless the user narrows the scope. Skip version bumps, builds and restarts for documentation, instructions or tests alone unless requested.

@@ -3,7 +3,7 @@ import type { Media, Project, Timeline } from './model'
 import { clipMediaIds } from './model'
 import { candid, assertReusable, directionSchema, type CreativeTemplate } from './direction'
 import { validateDraft, type StoryDraft } from './production'
-import type { Message, Preferences, Usage, Workspace } from './bridge'
+import type { AgentTarget, Message, Preferences, Usage, Workspace } from './bridge'
 import { appendMessage, priorDialogue, type ProjectMessage, type Turn } from '../main/assistant/dialogue'
 
 interface Library {
@@ -50,6 +50,7 @@ function empty(name: string): Session {
 
 export class Store {
   private session: Session
+  private edit?: { target: AgentTarget; original: Timeline; prior: Set<Message> }
   private library: Library
   private readonly index: string
   readonly cache: string
@@ -119,6 +120,30 @@ export class Store {
   get story() {
     return this.session.story
   }
+  // Timeline commits replace the immutable cut. Keep its starting reference
+  // for comparison, outside the saved session, undo stack and sync documents.
+  get agent(): Workspace['agent'] {
+    if (!this.edit) return
+    const { original, target, prior } = this.edit
+    // Corrections also appear as user messages, and older calls can roll off the log.
+    const activityStart = this.messages.findLastIndex((m) => prior.has(m)) + 1
+    return { target, activityStart, original: original === this.project.timeline ? undefined : original }
+  }
+  async withAgent<T>(target: AgentTarget, work: () => Promise<T>): Promise<T> {
+    this.edit = { target, original: this.project.timeline, prior: new Set(this.messages) }
+    try {
+      this.onChange(this.snapshot)
+      return await work()
+    } finally {
+      this.edit = undefined
+      this.onChange(this.snapshot)
+    }
+  }
+  followStoryboard() {
+    if (!this.edit || this.edit.target === 'story') return
+    this.edit.target = 'story'
+    this.onChange(this.snapshot)
+  }
   requireStory(revision?: string) {
     const story = this.story
     if (!story || (revision && story.revision !== revision))
@@ -145,6 +170,7 @@ export class Store {
     const { project, undo, redo, checkpoints, messages, usage } = this.session
     return {
       project,
+      agent: this.agent,
       messages,
       usage,
       canUndo: !!undo.length,

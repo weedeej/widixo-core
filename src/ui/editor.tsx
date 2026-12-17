@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import type { Progress, Provider, Workspace } from '../shared/bridge'
-import type { Clip, Media, Track } from '../shared/model'
+import type { Progress, Provider, TimelineTab, Workspace } from '../shared/bridge'
+import type { Clip, Media, Project, Track } from '../shared/model'
 
 export type Dialog =
   | 'projects'
@@ -30,6 +30,10 @@ export type Dialog =
   | { preview: string }
 export type Panel = 'assistant' | 'inspector' | 'timeline' | 'library'
 interface Editor extends Workspace {
+  previewProject: Project
+  timelineTab: TimelineTab
+  switchTimeline: (tab: TimelineTab) => void
+  playable: boolean
   run: (tool: string, args?: Record<string, unknown>) => Promise<any>
   notify: (message: string) => void
   open: (dialog?: Dialog) => void

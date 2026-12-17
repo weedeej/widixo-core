@@ -56,7 +56,8 @@ function PreviewHandle({ hidden, change }: { hidden: boolean; change: (hidden: b
 }
 
 export function PhoneEditor({ brief }: { brief?: ReactNode }) {
-  const { project, open, run, canUndo, canRedo, progress, panel, setPanel, setPlaying } = useEditor()
+  const { project, open, run, canUndo, canRedo, progress, panel, setPanel, setPlaying, timelineTab } =
+    useEditor()
   const shell = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   function expandPane(value: boolean) {
@@ -132,7 +133,12 @@ export function PhoneEditor({ brief }: { brief?: ReactNode }) {
           <Settings2 />
           {!cloud && <i className="connection-light" />}
         </IconButton>
-        <button className="primary" aria-label="Export" onClick={() => open('export')}>
+        <button
+          className="primary"
+          aria-label="Export"
+          disabled={timelineTab === 'agent'}
+          onClick={() => open('export')}
+        >
           <Upload />
           <span>Export</span>
         </button>

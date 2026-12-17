@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, ShieldAlert, ShieldCheck } from 'lucide-react'
 import type { HostApproval } from '../shared/bridge'
 import { invoke, mobile, useEditor } from './editor'
@@ -33,7 +34,7 @@ function Decision({
       wait(false)
     }
   }
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       className="host-decision wide"
@@ -41,6 +42,7 @@ function Decision({
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
         e.preventDefault()
+        e.stopPropagation()
         void answer(false)
       }}
     >
@@ -57,7 +59,8 @@ function Decision({
           </button>
         </div>
       </div>
-    </dialog>
+    </dialog>,
+    document.querySelector('.app') ?? document.body,
   )
 }
 

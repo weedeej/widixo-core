@@ -33,12 +33,30 @@ export interface Preferences {
   serviceTier?: string
   linked: boolean
 }
+export type AgentTarget = 'project' | 'story' | 'empty'
 export interface Workspace extends DocumentState {
+  /** Only present during an assistant edit. The original is sent once the cut diverges. */
+  agent?: { target: AgentTarget; original?: Timeline; activityStart: number }
   directions: import('./direction').CreativeTemplate[]
   story?: import('./production').StoryDraft
   projects: { id: string; name: string }[]
   settings: Preferences
   missing: string[]
+}
+export type TimelineTab = 'timeline' | 'agent'
+
+/** Resolve the same cut in the editor and on the host, without accepting a storyboard. */
+export function timelineFor(
+  { project, agent, story }: Pick<Workspace, 'project' | 'agent' | 'story'>,
+  tab: TimelineTab,
+) {
+  if (tab === 'timeline') return agent?.original ?? project.timeline
+  if (agent?.target === 'project') return project.timeline
+  if (agent?.target === 'empty') {
+    const { width, height, fps } = project.timeline
+    return { width, height, fps, clips: [] } satisfies Timeline
+  }
+  return story?.timeline
 }
 export interface WorkshopStatus {
   runtime: 'host'

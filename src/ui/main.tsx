@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BriefDialog } from './BriefDialog'
 import { HostApprovalDialog } from './HostAccess'
 import { Brand, Wordmark } from './Brand'
-import type { EditorView } from '../shared/bridge'
+import { timelineFor, type EditorView, type TimelineTab } from '../shared/bridge'
 import { driver } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import '@fontsource-variable/inter/index.css'
@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Progress, Provider, Workspace } from '../shared/bridge'
-import { durationOf, type Clip } from '../shared/model'
+import { clipMediaIds, durationOf, type Clip } from '../shared/model'
 import { EditorContext, IconButton, invoke, mobile, type Dialog, type Panel, useEditor } from './editor'
 import { Library } from './Library'
 import { Monitor } from './Monitor'
@@ -43,7 +43,7 @@ import './theme-light.css'
 initializeTheme()
 
 function Header() {
-  const { project, open, run, canRedo, canUndo, progress } = useEditor()
+  const { project, open, run, canRedo, canUndo, progress, timelineTab } = useEditor()
   return (
     <header className="titlebar">
       <div className="wordmark">
@@ -79,7 +79,7 @@ function Header() {
       >
         <Redo2 />
       </IconButton>
-      <IconButton label="Checkpoints" onClick={() => open('history')}>
+      <IconButton label="Checkpoints" disabled={timelineTab === 'agent'} onClick={() => open('history')}>
         <History />
       </IconButton>
       <i className="divider" />
@@ -90,7 +90,12 @@ function Header() {
       <IconButton label="Settings" onClick={() => open('settings')}>
         <Settings2 />
       </IconButton>
-      <button id="export" className="primary" onClick={() => open('export')}>
+      <button
+        id="export"
+        className="primary"
+        disabled={timelineTab === 'agent'}
+        onClick={() => open('export')}
+      >
         <Upload /> Export
       </button>
       {!cloud && (
@@ -124,18 +129,48 @@ function App() {
   const [partial, setPartial] = useState('')
   const [toast, setToast] = useState('')
   const [dialog, open] = useState<Dialog>()
-  const [time, seekTo] = useState(0)
+  const [chosen, choose] = useState<TimelineTab>('timeline')
+  const [projectTime, setProjectTime] = useState(0)
+  const [agentTime, setAgentTime] = useState(0)
   const [seekRevision, requestSeek] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [selected, setSelected] = useState<string>()
   const [mediaSelection, setMediaSelection] = useState<string[]>([])
   const [view, showView] = useState<EditorView>()
-  const [panel, setPanel] = useState<Panel>(mobile ? 'timeline' : 'assistant')
+  const [panel, showPanel] = useState<Panel>(mobile ? 'timeline' : 'assistant')
   const [drop, setDrop] = useState(false)
   const didTour = useRef(false)
   const timer = useRef<number>(0)
-  const clip = state?.project.timeline.clips.find((c) => c.id === selected)
-  const total = state ? durationOf(state.project.timeline) : 0
+  const timelineTab = state?.agent || state?.story ? chosen : 'timeline'
+  const watching = timelineTab === 'agent'
+  const previewProject = useMemo(() => {
+    if (!state) return
+    const timeline = timelineFor(state, timelineTab) ?? state.project.timeline
+    return timeline === state.project.timeline ? state.project : { ...state.project, timeline }
+  }, [state, timelineTab])
+  const total = previewProject ? durationOf(previewProject.timeline) : 0
+  const playable = useMemo(() => {
+    if (!total || !state || !previewProject) return false
+    const missing = new Set(state.missing)
+    return (
+      !missing.size ||
+      !previewProject.timeline.clips.some((c) => clipMediaIds(c).some((id) => missing.has(id)))
+    )
+  }, [total, previewProject, state])
+  const time = watching ? agentTime : projectTime
+  const seekTo = watching ? setAgentTime : setProjectTime
+  const clip = watching ? undefined : previewProject?.timeline.clips.find((c) => c.id === selected)
+  function switchTimeline(tab: TimelineTab) {
+    if (tab === timelineTab) return
+    setPlaying(false)
+    requestSeek((revision) => revision + 1)
+    choose(tab)
+    if (tab === 'agent' && panel === 'inspector') showPanel(mobile ? 'timeline' : 'assistant')
+  }
+  function setPanel(next: Panel) {
+    if (next === 'inspector') switchTimeline('timeline')
+    showPanel(next)
+  }
   function notify(text: string) {
     if (typeof text !== 'string' || !text.trim()) return
     setToast(text)
@@ -145,6 +180,7 @@ function App() {
   async function run(tool: string, args?: Record<string, unknown>) {
     try {
       const result = await invoke(tool, args)
+      if (tool === 'insert_clip' || tool === 'append_clips') switchTimeline('timeline')
       return result === undefined ? true : result
     } catch (e) {
       notify(describeError(e))
@@ -160,7 +196,7 @@ function App() {
     seekTo(Math.min(total, Math.max(0, t)))
   }
   function play() {
-    if (!total) return
+    if (!playable) return
     if (!playing && time >= total - 0.005) seekTo(0)
     setPlaying(!playing)
   }
@@ -271,9 +307,26 @@ function App() {
     if (mobile) open(undefined)
     setMediaSelection([])
     select()
-    seekTo(0)
+    choose('timeline')
+    setProjectTime(0)
+    setAgentTime(0)
     setPlaying(false)
   }, [state?.project.id])
+  const previousTarget = useRef(state?.agent?.target)
+  useLayoutEffect(() => {
+    // Direct edits already live in project history when a turn ends. A
+    // storyboard stays independently previewable until applied or discarded.
+    const finishedDirectEdit = previousTarget.current === 'project' && !state?.agent
+    previousTarget.current = state?.agent?.target
+    if (finishedDirectEdit || (!state?.agent && !state?.story)) {
+      if (chosen === 'agent') {
+        if (finishedDirectEdit) setProjectTime(agentTime)
+        setPlaying(false)
+        choose('timeline')
+      }
+      setAgentTime(0)
+    }
+  }, [state?.agent?.target, !!state?.story])
   useEffect(() => {
     if (!view || !state || view.projectId !== state.project.id) return
     setPlaying(false)
@@ -298,8 +351,9 @@ function App() {
   }, [state?.project.media, state?.missing])
   useEffect(() => {
     if (time > total) seekTo(total)
-    if (!clip && selected) select(undefined, !mobile || panel === 'inspector')
-  }, [total, clip])
+    if (!playable) setPlaying(false)
+    if (!watching && !clip && selected) select(undefined, !mobile || panel === 'inspector')
+  }, [total, clip, watching, playable])
   useEffect(() => {
     if (dialog || progress) setPlaying(false)
   }, [dialog, !!progress])
@@ -319,12 +373,12 @@ function App() {
         dialog ||
         document.body.classList.contains('driver-active') ||
         (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable]')) ||
-        !state
+        !previewProject
       )
         return
       const key = e.key.toLowerCase()
       const cmd = e.ctrlKey || e.metaKey
-      const fps = state.project.timeline.fps
+      const fps = previewProject.timeline.fps
       if (key === ' ') play()
       else if (key === 'arrowleft' || key === 'arrowright') {
         setPlaying(false)
@@ -332,6 +386,7 @@ function App() {
       } else if (key === 'home') seek(0)
       else if (key === 'end') seek(total)
       else if (key === 'escape') select()
+      else if (watching || state?.agent) return
       else if (cmd && key === 'z') void run(e.shiftKey ? 'redo' : 'undo')
       else if (cmd && key === 'y') void run('redo')
       else if (cmd && key === 'i') void run('import')
@@ -342,7 +397,7 @@ function App() {
       } else if ((key === 's' && !cmd) || (key === 'b' && cmd)) {
         const target =
           clip ??
-          state.project.timeline.clips.find(
+          previewProject.timeline.clips.find(
             (c) => c.track === 'video' && c.start < time && time < c.start + c.duration,
           )
         if (target) void run('split_clip', { clipId: target.id, time })
@@ -353,7 +408,7 @@ function App() {
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   })
-  if (!state)
+  if (!state || !previewProject)
     return (
       <div className="boot">
         <Brand size={46} />
@@ -370,17 +425,20 @@ function App() {
   const showBar = progress?.kind === 'export' || progress?.fraction != null
   const status = (
     <>
-      {progress && !progress.brief && (showBar || panel !== 'assistant' || dialog) && (
-        <div className="job">
-          <LoaderCircle className="spin" />
-          <span title={progress.label}>{progress.label}</span>
-          {showBar && <progress aria-label={progress.label} value={progress.fraction} />}
-          {progress.kind === 'export' && progress.fraction != null && (
-            <b>{Math.round(progress.fraction * 100)}%</b>
-          )}
-          <button onClick={() => run('cancel')}>Stop</button>
-        </div>
-      )}
+      {progress &&
+        !progress.brief &&
+        (showBar || panel !== 'assistant' || dialog) &&
+        (!state.agent || dialog || (mobile && panel !== 'timeline')) && (
+          <div className="job">
+            <LoaderCircle className="spin" />
+            <span title={progress.label}>{progress.label}</span>
+            {showBar && <progress aria-label={progress.label} value={progress.fraction} />}
+            {progress.kind === 'export' && progress.fraction != null && (
+              <b>{Math.round(progress.fraction * 100)}%</b>
+            )}
+            <button onClick={() => run('cancel')}>Stop</button>
+          </div>
+        )}
       {toast && (
         <button className="toast" title="Dismiss notification" onClick={() => setToast('')}>
           {toast}
@@ -393,6 +451,12 @@ function App() {
     <EditorContext.Provider
       value={{
         ...state,
+        previewProject,
+        timelineTab,
+        switchTimeline,
+        playable,
+        canUndo: state.canUndo && !watching,
+        canRedo: state.canRedo && !watching,
         run,
         notify,
         open,

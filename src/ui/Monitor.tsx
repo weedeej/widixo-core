@@ -28,7 +28,10 @@ interface Proxy {
 import { BrowserPreview as LocalPreview } from './preview-port'
 export function Monitor() {
   const {
-    project,
+    previewProject: project,
+    timelineTab,
+    playable,
+    agent,
     time,
     seek,
     seekRevision,
@@ -85,18 +88,22 @@ export function Monitor() {
     return () => window.removeEventListener('keydown', exit, true)
   }, [expanded])
   useEffect(() => {
-    if (cloud) return
+    if (cloud) {
+      if (!total) setError('')
+      return
+    }
     let live = true
     setError('')
     if (total === 0) {
       setProxy(undefined)
       return
     }
+    if (ready) return
     const requestId = crypto.randomUUID()
     let pending = false
     const timer = setTimeout(() => {
       pending = true
-      invoke('preview', { time: chunk * 30, requestId })
+      invoke('preview', { time: chunk * 30, requestId, tab: timelineTab })
         .then((result) => {
           if (!live) return
           if (!result) throw new Error('Preview interrupted. Please retry.')
@@ -121,7 +128,7 @@ export function Monitor() {
       clearTimeout(timer)
       if (pending) void invoke('stop_preview', { requestId })
     }
-  }, [key])
+  }, [key, timelineTab])
 
   function align() {
     const v = video.current
@@ -169,7 +176,11 @@ export function Monitor() {
   return (
     <section id="monitor" className={expanded ? 'monitor phone-expanded' : 'monitor'} ref={stage}>
       <div className="monitor-top">
-        <button onClick={() => open('canvas')} title="Canvas settings">
+        <button
+          disabled={timelineTab === 'agent' || !!agent}
+          onClick={() => open('canvas')}
+          title="Canvas settings"
+        >
           <Maximize /> {format(width, height)} <ChevronDown size={13} />
         </button>
         <span>
@@ -177,7 +188,9 @@ export function Monitor() {
         </span>
       </div>
       <div className="screen" onDoubleClick={mobile ? undefined : fullscreen}>
-        {cloud && !total && !media.length ? (
+        {!total && (agent || timelineTab === 'agent') ? (
+          agent && <LoaderCircle className="spin" />
+        ) : cloud && !total && !media.length ? (
           <button
             className="empty-screen cloud-upload"
             onClick={() => run('import')}
@@ -277,7 +290,7 @@ export function Monitor() {
           </IconButton>
           <IconButton
             label={(playing ? 'Pause' : 'Play') + (mobile ? '' : ' (Space)')}
-            disabled={!total}
+            disabled={!playable}
             onClick={play}
           >
             {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
