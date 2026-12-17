@@ -1,0 +1,49 @@
+.host-access {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 4px 2px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.host-access[data-full] {
+  color: var(--danger, #ffb696);
+}
+.host-access:has(select:enabled):hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.host-access:focus-within {
+  outline: 2px solid var(--accent);
+}
+.host-access select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.host-decision {
+  white-space: normal;
+  text-align: left;
+  color: var(--text);
+  font-size: 13px;
+}
+.host-decision pre {
+  max-height: 50vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  padding: 12px;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font:
+    12px/1.6 Consolas,
+    monospace;
+}

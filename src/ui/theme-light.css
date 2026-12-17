@@ -252,12 +252,6 @@ html[data-theme='light'] {
       0 0 0 2px #6c3bfd12,
       0 7px 20px #3e237211;
   }
-  .composer-triggers {
-    background: #f0eef9;
-  }
-  .composer-triggers button {
-    color: #51447d;
-  }
   .composer-chip[data-stale] {
     color: #a82b4f;
     background: #ffe2e7;

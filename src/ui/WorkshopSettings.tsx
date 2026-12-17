@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Download, FolderOpen, RotateCcw } from 'lucide-react'
 import type { WorkshopStatus } from '../shared/bridge'
 import { mobile, useEditor } from './editor'
+import { HostAccess } from './HostAccess'
 
 type Task = 'check' | 'prepare'
 
@@ -70,10 +71,8 @@ export function WorkshopSettings() {
         Timeline renders run on your desktop. Custom Remotion projects use Node.js and npm on this
         computer. Prepare downloads the project dependencies.
       </p>
-      <p>
-        Custom scripts and package installs require approval on the desktop. They run with your account’s
-        file and network access. Review the instructions before granting access.
-      </p>
+      <HostAccess />
+      <p>Custom code runs with your desktop account’s file and network access.</p>
       <p>
         The assistant can search public documentation without opening a browser. Parallel reviews use
         additional Codex tokens.

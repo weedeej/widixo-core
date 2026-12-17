@@ -21,6 +21,7 @@ import type { Reference } from '../shared/extensions'
 import { asset } from '../shared/bridge'
 import { ChatHistory } from './ChatHistory'
 import { cloud } from './cloud-mode'
+import { HostAccess } from './HostAccess'
 
 function ClipPicker() {
   const { project, select, seek, setPlaying, setPanel } = useEditor()
@@ -262,9 +263,7 @@ export function Sidebar() {
             {cloud ? (
               <button onClick={() => open({ settings: 'privacy' })}>Data sharing</button>
             ) : (
-              <span title="Codex receives your prompt, project context, and sampled frames on send.">
-                Shares context &amp; frames
-              </span>
+              <HostAccess />
             )}
           </div>
         </>

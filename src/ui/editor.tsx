@@ -9,6 +9,7 @@ export type Dialog =
   | 'settings'
   | { settings: import('./settings-search').SettingsCategory }
   | 'inference'
+  | 'composer-model'
   | 'export'
   | 'history'
   | 'checkpoint'
@@ -23,6 +24,7 @@ export type Dialog =
   | 'clear'
   | 'remove'
   | { compose: (mediaId: string) => void }
+  | { importUrl: (mediaId: string) => void }
   | { track: Track }
   | { source: Media }
   | { preview: string }

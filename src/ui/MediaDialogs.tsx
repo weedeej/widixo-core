@@ -7,6 +7,53 @@ import { clock, mobile, stamp, useEditor, Waveform } from './editor'
 import { SourcePlayer } from './SourcePlayer'
 import { cloud } from './cloud-mode'
 
+export function ImportUrl({ onImported }: { onImported: (id: string) => void }) {
+  const { run, open, notify, progress } = useEditor()
+  const [url, setUrl] = useState('')
+  const [busy, wait] = useState(false)
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!url.trim() || busy || progress) return
+        const form = e.currentTarget
+        wait(true)
+        const result = await run('import_url', { url: url.trim() })
+        wait(false)
+        if (result?.data?.mediaId) {
+          if (form.isConnected) {
+            open()
+            onImported(result.data.mediaId)
+          }
+          notify('Added ' + result.data.name + ' to the library')
+        }
+      }}
+    >
+      <label className="field">
+        <input
+          type="url"
+          aria-label="Media URL"
+          placeholder="https://…"
+          required
+          autoFocus
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          readOnly={busy}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+      </label>
+      <div className="actions end">
+        <button className="primary" type="submit" disabled={busy || !!progress || !url.trim()}>
+          <Download size={15} />
+          {busy ? 'Importing…' : 'Import'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function Source({ item }: { item: Media }) {
   const { project, missing, run, open, progress, setPanel } = useEditor()
   const m = project.media.find((m) => m.id === item.id) ?? item

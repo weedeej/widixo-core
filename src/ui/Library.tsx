@@ -8,6 +8,7 @@ import {
   Image,
   Import,
   Library as LibraryIcon,
+  Link2,
   Music2,
   Play,
   ScanSearch,
@@ -74,6 +75,10 @@ export function Library() {
   function exitSelection() {
     pick(false)
     setMediaSelection([])
+  }
+  function showSource(id: string) {
+    search('')
+    reveal(id)
   }
   async function appendSelection() {
     wait(true)
@@ -199,28 +204,28 @@ export function Library() {
             )}
             {!selecting && (
               <div className="library-create">
-                <button
-                  className="music-launch"
-                  onClick={() =>
-                    open({
-                      compose: (id) => {
-                        search('')
-                        reveal(id)
-                      },
-                    })
-                  }
-                >
+                <button className="music-launch" onClick={() => open({ compose: showSource })}>
                   <Music2 /> Compose music
                 </button>
                 {!cloud && (
-                  <button
-                    className="music-launch youtube"
-                    title="Import from YouTube"
-                    aria-label="Import from YouTube"
-                    onClick={() => open('youtube')}
-                  >
-                    <SquarePlay /> YouTube
-                  </button>
+                  <>
+                    <button
+                      className="btn"
+                      title="Import from URL"
+                      aria-label="Import from URL"
+                      onClick={() => open({ importUrl: showSource })}
+                    >
+                      <Link2 /> Import URL
+                    </button>
+                    <button
+                      className="music-launch youtube"
+                      title="Import from YouTube"
+                      aria-label="Import from YouTube"
+                      onClick={() => open('youtube')}
+                    >
+                      <SquarePlay /> YouTube
+                    </button>
+                  </>
                 )}
               </div>
             )}

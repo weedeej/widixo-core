@@ -27,6 +27,7 @@ export interface DocumentState {
 }
 export interface Preferences {
   tourDone: boolean
+  hostAccess?: 'ask' | 'full'
   model: string
   effort?: string
   serviceTier?: string
@@ -108,7 +109,13 @@ export interface EditorView {
   clipId?: string
   mediaIds?: string[]
 }
+export interface HostApproval {
+  id: string
+  title: string
+  detail: string
+}
 export type Event =
+  | { type: 'host_approval'; value: HostApproval | null }
   | { type: 'view'; value: EditorView }
   | { type: 'state'; value: Workspace }
   | { type: 'progress'; value: Progress | null }

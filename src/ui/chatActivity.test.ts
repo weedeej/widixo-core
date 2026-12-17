@@ -59,6 +59,17 @@ test('production tasks show only the host summary, including during retries and 
   assert.equal(chatReply('```js\nunsafeOutput()\n```\nReady.'), 'Ready.')
 })
 
+test('URL imports show the activity without exposing signed links or raw errors', () => {
+  const url = 'https://media.example/audio?signature=secret'
+  const item = tool('import_url', { url }, { activity: 'Imported narration.wav' })
+  assert.equal(progressLabel('import url'), 'Import from URL')
+  assert.equal(describeCall(item, project), 'Imported narration.wav')
+  assert.equal(
+    describeCall({ ...item, role: 'error', detail: 'Download failed for ' + url }, project),
+    'Unable to import media from this URL.',
+  )
+})
+
 test('rendered chat starts collapsed and retains every review and download action', async (t) => {
   // The editor reads its platform flag once on module load.
   Object.defineProperty(globalThis, 'window', {

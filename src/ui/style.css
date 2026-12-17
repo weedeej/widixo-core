@@ -390,13 +390,16 @@ aside {
 }
 .library-create {
   display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+  margin-bottom: 13px;
 }
-.library-create > :only-child {
+.library-create > :first-child {
   grid-column: 1 / -1;
 }
-.library .library-create .music-launch {
+.library .library-create button {
+  min-height: var(--touch, 34px);
+  margin: 0;
   padding-inline: 3px;
   gap: 4px;
   font-size: 12px;

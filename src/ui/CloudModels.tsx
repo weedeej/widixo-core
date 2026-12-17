@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ListFilter, LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { ListFilter, LoaderCircle, RefreshCw, Settings, X } from 'lucide-react'
 import { batchModelMessage, isOpenRouterBatch, openRouter } from '../shared/cloud-provider'
 import { invoke, useEditor } from './editor'
 import './cloud-settings.css'
@@ -194,23 +194,15 @@ export function CloudModelButton({ mode, disabled, onSaved }: ModelAction) {
     <>
       <button
         type="button"
-        className={session ? 'inference' : 'btn'}
+        className={session ? 'icon composer-model-button' : 'btn'}
         aria-label={title}
         aria-haspopup="dialog"
-        title={session ? current : undefined}
+        title={session ? title : undefined}
+        onKeyDown={(e) => e.stopPropagation()}
         disabled={disabled}
         onClick={() => setShow(true)}
       >
-        {session ? (
-          <>
-            <span>
-              <strong>{current}</strong>
-            </span>
-            <ChevronDown size={13} />
-          </>
-        ) : (
-          title
-        )}
+        {session ? <Settings /> : title}
       </button>
       {show && (
         <ModelDialog
@@ -271,7 +263,7 @@ function ModelDialog({
   return createPortal(
     <dialog
       ref={dialog}
-      className="cloud-model-dialog"
+      className={session ? 'cloud-model-dialog composer-model' : 'cloud-model-dialog'}
       aria-label={title}
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {

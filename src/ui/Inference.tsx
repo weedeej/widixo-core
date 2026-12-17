@@ -126,9 +126,15 @@ export function InferenceSettings({
         <button className="btn" disabled={saving} onClick={() => open()}>
           Cancel
         </button>
-        <button className="primary" disabled={saving || !!progress} onClick={save}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+        {provider.connected ? (
+          <button className="primary" disabled={saving || !!progress} onClick={save}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        ) : (
+          <button className="primary" onClick={() => open({ settings: 'assistant' })}>
+            Settings
+          </button>
+        )}
       </div>
     </>
   )

@@ -75,6 +75,7 @@ const productionSteps: Record<string, [label: string, failure: string]> = {
   search_remotion: ['Find Remotion guidance', 'The Remotion search could not finish.'],
   read_remotion: ['Read Remotion guidance', 'The Remotion reference is unavailable.'],
   read_skill_reference: ['Read skill reference', 'The skill reference is unavailable.'],
+  import_url: ['Import from URL', 'Unable to import media from this URL.'],
   import_youtube: ['Import from YouTube', 'Unable to import this YouTube video.'],
   search_youtube: ['Search YouTube', 'The YouTube search could not finish.'],
   web_search: ['Search public documentation', 'The documentation search could not finish.'],

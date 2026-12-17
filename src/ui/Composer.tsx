@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { ArrowUp, Film, Plug, Square, X } from 'lucide-react'
+import { ArrowUp, Film, Plug, Plus, Settings, Square, X } from 'lucide-react'
 import type { Reference } from '../shared/extensions'
 import {
   draftReferences,
@@ -13,7 +13,6 @@ import {
   type Trigger,
 } from '../shared/composer'
 import { mobile, useEditor } from './editor'
-import { InferenceButton } from './Inference'
 import { CloudModelButton } from './CloudModels'
 import { chatText } from './chatText'
 import { commandsFor, ComposerMenu, useSuggestions, type Suggestion } from './ComposerMenu'
@@ -29,6 +28,89 @@ const triggers = [
 ] as const
 const maxLength = 16000
 
+function CommandButton({
+  disabled,
+  start,
+}: {
+  disabled: boolean
+  start: (symbol: Trigger['symbol']) => void
+}) {
+  const [expanded, expand] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (disabled) expand(false)
+    else if (expanded) menu.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [expanded, disabled])
+
+  return (
+    <div
+      className="composer-triggers"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) expand(false)
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape' && expanded) {
+          e.preventDefault()
+          expand(false)
+          button.current?.focus({ preventScroll: true })
+        }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+        e.preventDefault()
+        if (!menu.current) return expand(true)
+        const items = Array.from(menu.current.querySelectorAll('button'))
+        const i = items.indexOf(document.activeElement as HTMLButtonElement)
+        const next =
+          e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? items.length - 1
+              : i + (e.key === 'ArrowDown' ? 1 : -1)
+        items[(next + items.length) % items.length].focus()
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="icon"
+        title="Commands and mentions"
+        aria-label="Commands and mentions"
+        aria-expanded={expanded}
+        aria-haspopup="menu"
+        disabled={disabled}
+        onClick={() => expand(!expanded)}
+      >
+        <Plus />
+      </button>
+      {expanded && (
+        <div ref={menu} role="menu" aria-label="Commands and mentions">
+          {triggers
+            .filter(([symbol]) => !(cloud && symbol === '$'))
+            .map(([symbol, label]) => (
+              <button
+                key={symbol}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                aria-label={label}
+                aria-haspopup="listbox"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  expand(false)
+                  start(symbol)
+                }}
+              >
+                <span>{symbol}</span>
+                {label}
+              </button>
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Composer({
   draft,
   setDraft,
@@ -42,7 +124,9 @@ export function Composer({
   input: RefObject<HTMLTextAreaElement | null>
   send: (prompt: string, references: Reference[]) => void
 }) {
-  const { project, clip, run, progress, open, notify, mediaSelection, setMediaSelection } = useEditor()
+  const { project, clip, run, progress, provider, open, notify, mediaSelection, setMediaSelection } =
+    useEditor()
+  const modelLabel = cloud ? 'Connect provider' : 'Model, reasoning and speed'
   const steering = !!progress?.steerId
   const names = useMemo(() => new Map(project.media.map((m) => [m.id, m.name])), [project.media])
   const { prompt, selected } = draft
@@ -255,29 +339,22 @@ export function Composer({
         }}
       />
       <div className="composer-toolbar">
-        <div className="composer-triggers">
-          {triggers
-            .filter(([symbol]) => !(cloud && symbol === '$'))
-            .map(([symbol, label]) => (
-              <button
-                key={symbol}
-                type="button"
-                title={label + ' (' + symbol + ')'}
-                aria-label={label}
-                aria-expanded={trigger?.symbol === symbol}
-                aria-haspopup="listbox"
-                disabled={pending}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => start(symbol)}
-              >
-                {symbol}
-              </button>
-            ))}
-        </div>
-        {cloud ? (
+        <CommandButton disabled={pending} start={start} />
+        {cloud && provider.connected && provider.defaultModel ? (
           <CloudModelButton mode="session" disabled={pending || !!progress} />
         ) : (
-          <InferenceButton />
+          <button
+            type="button"
+            className="icon composer-model-button"
+            aria-label={modelLabel}
+            aria-haspopup="dialog"
+            title={modelLabel}
+            disabled={pending || !!progress}
+            onKeyDown={(e) => e.stopPropagation()}
+            onClick={() => open('composer-model')}
+          >
+            <Settings />
+          </button>
         )}
         <div className="spacer" />
         <button

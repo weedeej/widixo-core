@@ -3,8 +3,9 @@ import { BookmarkPlus, Check, ChevronRight, FileVideo, Pencil, Plus, Trash2, X }
 import { durationOf } from '../shared/model'
 import { asset } from '../shared/bridge'
 import { clock, type Dialog, mobile, useEditor } from './editor'
-import { Source, Sync } from './MediaDialogs'
+import { ImportUrl, Source, Sync } from './MediaDialogs'
 import { Settings } from './Settings'
+import { CloudProviderSettings } from './CloudSettings'
 import { ComposeMusic } from './ComposeMusic'
 import { InferenceSettings } from './Inference'
 import { TrackActions, trackNames } from './TrackActions'
@@ -29,10 +30,15 @@ const titles = {
   help: 'Shortcuts',
   settings: 'Settings',
   inference: 'Model, reasoning and speed',
+  'composer-model': cloud ? 'API provider' : 'Model, reasoning and speed',
   clear: 'Clear conversation',
   remove: 'Delete clip',
 }
-function Body({ dialog: d }: { dialog: Exclude<Dialog, 'inference' | { track: string }> }) {
+function Body({
+  dialog: d,
+}: {
+  dialog: Exclude<Dialog, 'inference' | 'composer-model' | { track: string }>
+}) {
   const { project, projects, open, run, notify, checkpoints, time, tour, seek, clip } = useEditor()
   const { width, height, fps, clips } = project.timeline
   const [value, change] = useState(d === 'rename' ? project.name : '')
@@ -44,6 +50,7 @@ function Body({ dialog: d }: { dialog: Exclude<Dialog, 'inference' | { track: st
     if ('settings' in d) return <Settings initial={d.settings} />
     if ('creative' in d) return <Creative template={d.creative} />
     if ('compose' in d) return <ComposeMusic onCreated={d.compose} />
+    if ('importUrl' in d) return cloud ? null : <ImportUrl onImported={d.importUrl} />
     if ('source' in d) return <Source item={d.source} />
     return <video autoPlay playsInline controls src={asset(d.preview)} className="preview" />
   }
@@ -365,9 +372,11 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
             ? trackNames[dialog.track] + ' track'
             : 'compose' in dialog
               ? 'Compose music'
-              : 'source' in dialog
-                ? dialog.source.name
-                : 'Review'
+              : 'importUrl' in dialog
+                ? 'Import from URL'
+                : 'source' in dialog
+                  ? dialog.source.name
+                  : 'Review'
   return (
     <dialog
       ref={ref}
@@ -380,13 +389,16 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
         if (!saving && e.target === ref.current) open()
       }}
       className={
-        dialog === 'settings' || (typeof dialog === 'object' && 'settings' in dialog)
-          ? 'settings-dialog'
-          : dialog === 'discover' ||
-              dialog === 'story' ||
-              (typeof dialog === 'object' && !('compose' in dialog) && !('track' in dialog))
-            ? 'wide'
-            : ''
+        dialog === 'composer-model'
+          ? 'composer-model'
+          : dialog === 'settings' || (typeof dialog === 'object' && 'settings' in dialog)
+            ? 'settings-dialog'
+            : dialog === 'discover' ||
+                dialog === 'story' ||
+                (typeof dialog === 'object' &&
+                  ('source' in dialog || 'preview' in dialog || 'creative' in dialog))
+              ? 'wide'
+              : ''
       }
     >
       <div className="dialog-inner">
@@ -396,9 +408,9 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
             <X />
           </button>
         </div>
-        {dialog === 'inference' ? (
+        {dialog === 'inference' || dialog === 'composer-model' ? (
           cloud ? (
-            <Settings />
+            <CloudProviderSettings />
           ) : (
             <InferenceSettings saving={saving} setSaving={setSaving} />
           )

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BriefDialog } from './BriefDialog'
+import { HostApprovalDialog } from './HostAccess'
 import { Brand, Wordmark } from './Brand'
 import type { EditorView } from '../shared/bridge'
 import { driver } from 'driver.js'
@@ -453,6 +454,7 @@ function App() {
         ) : (
           status
         )}
+        {!cloud && !mobile && <HostApprovalDialog />}
         {drop && (
           <div className="drop-overlay">{cloud ? 'Drop to import locally' : 'Drop to import'}</div>
         )}

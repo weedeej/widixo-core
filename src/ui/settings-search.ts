@@ -45,7 +45,7 @@ const categories = [
     group: 'System',
     name: 'Production workspace',
     keywords:
-      'remotion host local node npm python bash scripts prepare workshop cpu memory disk folder documentation',
+      'remotion host local node npm python bash scripts prepare workshop cpu memory disk folder documentation request approval full access permissions',
   },
   {
     id: 'processing',
