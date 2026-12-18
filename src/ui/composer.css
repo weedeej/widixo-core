@@ -50,6 +50,31 @@
 .composer-model-button {
   anchor-name: --composer-model;
 }
+.composer-toolbar .composer-model-button:has(.model-warning-icon) {
+  width: auto;
+  gap: 5px;
+  padding-inline: 7px;
+}
+.model-warning-icon {
+  color: var(--warning);
+}
+.model-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.model-warning > svg {
+  margin-top: 2px;
+}
+.model-warning .icon {
+  color: inherit;
+  margin: -6px -6px 0 0;
+}
 .app:not(.phone-editor) dialog.composer-model {
   position: fixed;
   position-anchor: --composer-model;

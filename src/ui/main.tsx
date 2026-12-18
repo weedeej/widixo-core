@@ -132,6 +132,7 @@ function App() {
     models: [],
   })
   const [progress, setProgress] = useState<Progress | null>(null)
+  const [modelWarningSeen, setModelWarningSeen] = useState(false)
   const [partial, setPartial] = useState('')
   const [toast, setToast] = useState('')
   const [dialog, open] = useState<Dialog>()
@@ -257,7 +258,7 @@ function App() {
           popover: {
             title: cloud ? 'Ask Assistant' : 'Edit with Codex',
             description: cloud
-              ? 'Connect an API provider to edit with Assistant. Requests share project context. You choose whether to include sampled frames.'
+              ? 'Connect an API provider to edit with Assistant. Requests share project context. You choose whether to include sampled frames or audio.'
               : 'Describe your story. Sending a request shares project context and sampled frames with the linked provider. You can undo every timeline edit.',
           },
         },
@@ -487,6 +488,8 @@ function App() {
         panel,
         setPanel,
         provider,
+        modelWarningSeen,
+        setModelWarningSeen,
         progress,
         partial,
         tour,

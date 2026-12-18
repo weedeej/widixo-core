@@ -1,4 +1,5 @@
 import type { Command, Project, Timeline } from './model'
+import type { ModelCapabilities } from './capabilities'
 
 export interface Message {
   role: 'user' | 'assistant' | 'tool' | 'error'
@@ -10,6 +11,13 @@ export interface Message {
   compacted?: boolean
   detail?: string
   file?: string
+}
+export function isConversationMessage(message: Message) {
+  return (
+    (message.role === 'user' || message.role === 'assistant') &&
+    !message.compacted &&
+    !!message.text.trim()
+  )
 }
 export interface Tokens {
   input: number
@@ -33,6 +41,8 @@ export interface DocumentState {
 export interface Preferences {
   tourDone: boolean
   hostAccess?: 'ask' | 'full'
+  shareAudio?: boolean
+  shareVideo?: boolean
   model: string
   effort?: string
   serviceTier?: string
@@ -88,6 +98,7 @@ export interface Provider {
   models: string[]
   defaultModel?: string
   activeModel?: string
+  capabilities?: Record<string, ModelCapabilities>
   options?: ModelOptions[]
   limits?: { percent: number; minutes: number; resetsAt?: number }[]
 }

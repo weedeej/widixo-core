@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { changeModel, optionsFor, type Choice, type Inference } from '../shared/bridge'
 import { useEditor } from './editor'
+import { ModelWarning } from './ModelWarning'
 
 function choose(choices: Choice[] | undefined, id?: string) {
   return choices?.find((c) => c.id === id)
@@ -37,9 +38,11 @@ export function InferenceButton() {
 }
 
 export function InferenceSettings({
+  composer,
   saving,
   setSaving,
 }: {
+  composer: boolean
   saving: boolean
   setSaving: (value: boolean) => void
 }) {
@@ -104,6 +107,7 @@ export function InferenceSettings({
   }
   return (
     <>
+      {composer && <ModelWarning model={draft.model} />}
       {field(
         'Codex model',
         'model',

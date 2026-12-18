@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { ArrowUp, Film, Plug, Plus, Settings, Square, X } from 'lucide-react'
+import { ArrowUp, Film, Plug, Plus, Square, X } from 'lucide-react'
 import type { Reference } from '../shared/extensions'
 import {
   draftReferences,
@@ -14,6 +14,7 @@ import {
 } from '../shared/composer'
 import { mobile, useEditor } from './editor'
 import { CloudModelButton } from './CloudModels'
+import { ComposerModelButton } from './ModelWarning'
 import { chatText } from './chatText'
 import { commandsFor, ComposerMenu, useSuggestions, type Suggestion } from './ComposerMenu'
 import { useCatalog } from './useCatalog'
@@ -346,18 +347,11 @@ export function Composer({
         {cloud && provider.connected && provider.defaultModel ? (
           <CloudModelButton mode="session" disabled={pending || !!progress} />
         ) : (
-          <button
-            type="button"
-            className="icon composer-model-button"
-            aria-label={modelLabel}
-            aria-haspopup="dialog"
-            title={modelLabel}
+          <ComposerModelButton
+            label={modelLabel}
             disabled={pending || !!progress}
-            onKeyDown={(e) => e.stopPropagation()}
             onClick={() => open('composer-model')}
-          >
-            <Settings />
-          </button>
+          />
         )}
         <div className="spacer" />
         <button

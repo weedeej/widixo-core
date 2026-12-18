@@ -130,9 +130,41 @@ function AssistantSettings() {
 }
 
 function DataSharing() {
+  const { settings, run, progress } = useEditor()
+  const [saving, setSaving] = useState(false)
+  async function share(preference: 'shareAudio' | 'shareVideo', enabled: boolean) {
+    setSaving(true)
+    try {
+      await run('media_sharing', { [preference]: enabled })
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
     <>
       <h4>What Codex receives</h4>
+      {!mobile && (
+        <>
+          <label className="media-sharing">
+            <input
+              type="checkbox"
+              checked={!!settings.shareAudio}
+              disabled={saving || !!progress}
+              onChange={(e) => share('shareAudio', e.target.checked)}
+            />
+            Share audio samples with Codex
+          </label>
+          <label className="media-sharing">
+            <input
+              type="checkbox"
+              checked={!!settings.shareVideo}
+              disabled={saving || !!progress}
+              onChange={(e) => share('shareVideo', e.target.checked)}
+            />
+            Share original videos with Codex, including their audio
+          </label>
+        </>
+      )}
       <p>
         Before editing, a separate Codex request uses your prompt, recent dialogue, source counts, canvas
         and creative direction to decide whether to ask five tailored questions. This uses tokens

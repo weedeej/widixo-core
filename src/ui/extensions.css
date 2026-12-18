@@ -17,8 +17,8 @@
 .extensions .ext-warning {
   display: flex;
   gap: 9px;
-  color: #ffda99;
-  background: #382e21;
+  color: var(--warning);
+  background: var(--warning-bg);
 }
 .ext-warning svg {
   margin-top: 2px;

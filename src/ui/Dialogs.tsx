@@ -412,7 +412,11 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
           cloud ? (
             <CloudProviderSettings />
           ) : (
-            <InferenceSettings saving={saving} setSaving={setSaving} />
+            <InferenceSettings
+              composer={dialog === 'composer-model'}
+              saving={saving}
+              setSaving={setSaving}
+            />
           )
         ) : typeof dialog === 'object' && 'track' in dialog ? (
           <TrackActions track={dialog.track} saving={saving} setSaving={setSaving} />

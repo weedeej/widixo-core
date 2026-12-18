@@ -19,7 +19,7 @@ import { Inspector } from './Inspector'
 import { Composer, emptyDraft } from './Composer'
 import type { Reference } from '../shared/extensions'
 import { asset } from '../shared/bridge'
-import { ChatHistory } from './ChatHistory'
+import { ActivityText, ChatHistory } from './ChatHistory'
 import { cloud } from './cloud-mode'
 import { HostAccess } from './HostAccess'
 
@@ -202,7 +202,7 @@ export function Sidebar() {
             {progress ? (
               <div className="assistant-progress" role="status" title={progress.label}>
                 <LoaderCircle className="spin" size={15} />
-                <span>{progress.label}</span>
+                <ActivityText label={progress.label} />
                 {progress.fraction != null && Math.round(progress.fraction * 100) + '%'}
               </div>
             ) : (

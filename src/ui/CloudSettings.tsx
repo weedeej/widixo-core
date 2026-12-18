@@ -262,6 +262,7 @@ export function CloudProviderSettings() {
         ...auth,
         model: modelId,
         vision: data.has('vision'),
+        audio: data.has('audio'),
       })
       edit(false)
       refresh((n) => n + 1)
@@ -287,7 +288,10 @@ export function CloudProviderSettings() {
   }
 
   const locked = busy || !!progress
-  if (info.connected && !editing)
+  if (info.connected && !editing) {
+    const shared = [info.vision && 'sampled frames', info.audio && 'audio samples']
+      .filter(Boolean)
+      .join(' and ')
     return (
       <>
         <div className="info-row cloud-connection">
@@ -298,10 +302,7 @@ export function CloudProviderSettings() {
           </span>
           Connected
         </div>
-        <p>
-          Assistant requests share project context{info.vision ? ' and sampled frames' : ' only'} with
-          your provider.
-        </p>
+        <p>Your provider receives project context{shared ? ' along with ' + shared : ' only'}.</p>
         <p>
           Widixo saved your encrypted key and headers for your next visit. Disconnect to remove them from
           your account.
@@ -327,6 +328,7 @@ export function CloudProviderSettings() {
         {error && <p role="alert">{error}</p>}
       </>
     )
+  }
 
   return (
     <>
@@ -347,7 +349,12 @@ export function CloudProviderSettings() {
           <Destination
             info={info}
             reset={(preset) => {
-              if (form.current) clearSecrets(form.current)
+              if (form.current) {
+                clearSecrets(form.current)
+                // Sharing choices belong to the provider the user selected.
+                const choices = form.current.querySelectorAll<HTMLInputElement>('.media-sharing input')
+                for (const checkbox of choices) checkbox.checked = false
+              }
               if (preset) resetPreset((value) => value + 1)
               setModel('')
               invalidate()
@@ -380,11 +387,14 @@ export function CloudProviderSettings() {
               report('')
             }}
           />
-          <label className="cloud-vision">
+          <label className="media-sharing">
             <input type="checkbox" name="vision" defaultChecked={info.vision} />
             Share sampled frames
           </label>
-          <small>Enable for visual editing with a model that accepts images.</small>
+          <label className="media-sharing">
+            <input type="checkbox" name="audio" defaultChecked={info.audio} />
+            Share audio samples
+          </label>
           <p>
             Widixo sends your key and headers to this provider. The connection test may use paid tokens.
             On success, Widixo encrypts the credentials and saves them to your account, replacing any
@@ -426,8 +436,8 @@ export function CloudPrivacy() {
       <h4>What your provider receives</h4>
       <p>
         Assistant requests can include prompts, recent messages, project and file names, notes, analysis,
-        timeline information and tool results. If you turn on frame sharing, the provider can also
-        receive sampled images.
+        timeline information and tool results. You choose whether to share sampled frames, including
+        silent video clips, and audio samples. Original files stay in your browser.
       </p>
       <p>Your provider’s pricing and data policies apply to these requests.</p>
       <h4>API key and headers</h4>

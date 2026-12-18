@@ -17,6 +17,7 @@ export interface CloudConnection {
   baseUrl: string
   model: string
   vision: boolean
+  audio?: boolean
   authHeader: string
   authPrefix: string
   headerNames: string[]

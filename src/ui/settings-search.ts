@@ -76,7 +76,7 @@ const cloudCategories = [
     group: 'Assistant',
     name: 'API provider',
     keywords:
-      'connect disconnect OpenAI OpenRouter compatible BYOK API key default model ID switch change load models list search catalog manual custom HTTPS base URL endpoint authentication authorization bearer prefix headers x-api-key vision sampled frames',
+      'connect disconnect OpenAI OpenRouter compatible BYOK API key default model ID switch change load models list search catalog manual custom HTTPS base URL endpoint authentication authorization bearer prefix headers x-api-key vision share sampled frames audio samples',
   },
   {
     id: 'usage',
@@ -88,7 +88,7 @@ const cloudCategories = [
     id: 'privacy',
     group: 'Assistant',
     name: 'Data sharing',
-    keywords: 'privacy prompts context files messages tool results sampled frames footage',
+    keywords: 'privacy prompts context files messages tool results sampled frames footage audio samples',
   },
   {
     id: 'workspace',
@@ -146,6 +146,7 @@ export function searchSettings(
     if (mobile && id === 'devices') name = 'Desktop host'
     if (mobile && id === 'processing') name = 'Desktop processing'
     if (!mobile && id === 'processing') keywords += ' agent exports folder youtube downloader yt-dlp'
+    if (!mobile && id === 'privacy') keywords += ' share audio samples original videos'
     if (id === 'devices')
       keywords += mobile
         ? ' mobile companion'

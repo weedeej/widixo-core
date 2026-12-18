@@ -1,10 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, CircleAlert, Download, Film, FolderOpen } from 'lucide-react'
-import type { Message } from '../shared/bridge'
+import { isConversationMessage, type Message } from '../shared/bridge'
 import type { Project } from '../shared/model'
 import { mobile, useEditor } from './editor'
 import { cloud } from './cloud-mode'
-import { activityLabel, describeCall, groupMessages, type Activity } from './chatActivity'
+import {
+  activityLabel,
+  analysisActivity,
+  describeCall,
+  groupMessages,
+  type Activity,
+} from './chatActivity'
 import { chatError, chatReply, chatText } from './chatText'
 
 function FileActions({ file, tool }: { file: string; tool: string }) {
@@ -39,6 +45,20 @@ function Status({ failed }: { failed: boolean }) {
   return failed ? <CircleAlert className="failed" aria-hidden /> : <Check className="done" aria-hidden />
 }
 
+export function ActivityText({ label }: { label: string }) {
+  const analysis = analysisActivity.exec(label)
+  return analysis ? (
+    <span className="analysis-label">
+      <span>{analysis[1]}</span>{' '}
+      <span>
+        via <em>{analysis[2]}</em>
+      </span>
+    </span>
+  ) : (
+    <span>{label}</span>
+  )
+}
+
 function CallGroup({ row, project }: { row: Activity; project: Project }) {
   const { calls } = row
   const grouped = calls.length > 1
@@ -49,7 +69,9 @@ function CallGroup({ row, project }: { row: Activity; project: Project }) {
   const heading = (
     <>
       <Status failed={!!failures} />
-      <span className="call-title">{label}</span>
+      <span className="call-title">
+        <ActivityText label={label} />
+      </span>
       {grouped && <span className="call-count">×{calls.length}</span>}
       {!!failures && <span className="failed">{grouped ? failures + ' failed' : 'Failed'}</span>}
     </>
@@ -101,7 +123,10 @@ function Bubble({ message, pending }: { message: Message; pending?: boolean }) {
   const text = message.role === 'assistant' ? chatReply(message.text) : chatText(message.text)
   if (!text && pending) return null
   return (
-    <div className={'message ' + message.role}>
+    <div
+      className={'message ' + message.role}
+      data-chat-message={(!pending && isConversationMessage(message)) || undefined}
+    >
       {text
         ? text.split(/\*\*([^*]+)\*\*/g).map((s, i) => (i % 2 ? <strong key={i}>{s}</strong> : s))
         : message.role === 'user'
@@ -125,7 +150,7 @@ export function ChatHistory({
   const { project, run, messageOffset = 0, compacting } = useEditor()
   const log = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
-  const prepend = useRef<{ height: number; top: number } | undefined>(undefined)
+  const anchorPage = useRef<number | undefined>(undefined)
   const [loading, setLoading] = useState(false)
   const [history, setHistory] = useState<Page>()
 
@@ -147,10 +172,13 @@ export function ChatHistory({
     setHistory(page)
     const older: Page | undefined = await run('older_messages', { projectId: project.id, before })
     setLoading(false)
-    const node = log.current
-    if (!node || !older?.messages.length || older.messageOffset + older.messages.length !== before)
+    if (
+      !log.current ||
+      !older?.messages.length ||
+      older.messageOffset + older.messages.length !== before
+    )
       return
-    prepend.current = { height: node.scrollHeight, top: node.scrollTop }
+    anchorPage.current = older.messageOffset
     setHistory((current) =>
       current?.messageOffset === before
         ? { messageOffset: older.messageOffset, messages: [...older.messages, ...current.messages] }
@@ -159,9 +187,15 @@ export function ChatHistory({
   }
   useLayoutEffect(() => {
     const node = log.current!
-    if (prepend.current) {
-      node.scrollTop = prepend.current.top + node.scrollHeight - prepend.current.height
-      prepend.current = undefined
+    if (anchorPage.current === page.messageOffset) {
+      // Groups can grow without changing scrollHeight. Anchor inside the chat
+      // to the first newly loaded message, skipping activity and status rows.
+      const first = node.querySelector<HTMLElement>('[data-chat-message]')
+      if (first) {
+        const top = first.getBoundingClientRect().top - node.getBoundingClientRect().top
+        node.scrollTop += top - parseFloat(getComputedStyle(node).paddingTop)
+      }
+      anchorPage.current = undefined
     } else if (follow.current && !loading) {
       node.scrollTop = mobile && !messages.length && !partial ? 0 : node.scrollHeight
     }

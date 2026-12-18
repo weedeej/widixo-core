@@ -169,24 +169,6 @@
     grid-template-columns: 1fr;
   }
 }
-.cloud-vision {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 12px;
-  font-size: 12.5px;
-  min-height: 28px;
-  cursor: pointer;
-}
-.cloud-vision input {
-  margin: 0;
-  width: 16px;
-  height: 16px;
-}
-.cloud-vision + small {
-  display: block;
-  margin: 2px 0 16px 24px;
-}
 .cloud-account,
 .cloud-connection {
   padding: 12px;
@@ -208,6 +190,6 @@
   min-width: 0;
   color: var(--text);
 }
-.cloud-provider [role='alert'] {
+.cloud-provider p[role='alert'] {
   color: #f7a5ac;
 }

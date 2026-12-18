@@ -27,6 +27,15 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.assistant-progress .analysis-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 0.3em;
+}
+.analysis-label > span:last-child {
+  white-space: nowrap;
+}
 .assistant-progress svg {
   flex-shrink: 0;
   color: var(--pale);

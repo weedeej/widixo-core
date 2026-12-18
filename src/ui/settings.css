@@ -158,6 +158,21 @@ dialog.settings-dialog {
 .theme-label .lucide-check {
   margin-left: auto;
 }
+.media-sharing {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 12.5px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.media-sharing input {
+  flex: none;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
 #settings-panel kbd {
   font: inherit;
   border-radius: 4px;

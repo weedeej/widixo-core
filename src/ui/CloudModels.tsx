@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ListFilter, LoaderCircle, RefreshCw, Settings, X } from 'lucide-react'
+import { ListFilter, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { batchModelMessage, isOpenRouterBatch, openRouter } from '../shared/cloud-provider'
 import { invoke, useEditor } from './editor'
+import { ComposerModelButton, ModelWarning } from './ModelWarning'
 import './cloud-settings.css'
 
 function message(error: unknown) {
@@ -192,18 +193,20 @@ export function CloudModelButton({ mode, disabled, onSaved }: ModelAction) {
   const title = session ? 'Switch model' : 'Change default model'
   return (
     <>
-      <button
-        type="button"
-        className={session ? 'icon composer-model-button' : 'btn'}
-        aria-label={title}
-        aria-haspopup="dialog"
-        title={session ? title : undefined}
-        onKeyDown={(e) => e.stopPropagation()}
-        disabled={disabled}
-        onClick={() => setShow(true)}
-      >
-        {session ? <Settings /> : title}
-      </button>
+      {session ? (
+        <ComposerModelButton label={title} disabled={disabled} onClick={() => setShow(true)} />
+      ) : (
+        <button
+          type="button"
+          className="btn"
+          aria-haspopup="dialog"
+          onKeyDown={(e) => e.stopPropagation()}
+          disabled={disabled}
+          onClick={() => setShow(true)}
+        >
+          {title}
+        </button>
+      )}
       {show && (
         <ModelDialog
           key={provider.label + '/' + provider.defaultModel}
@@ -295,6 +298,7 @@ function ModelDialog({
             <X />
           </button>
         </div>
+        {session && <ModelWarning model={model.trim()} />}
         <p>
           {session ? (
             <>

@@ -12,6 +12,8 @@ html[data-theme='light'] {
   --pale: #5323cf;
   --tint: #e8e2ff;
   --mint: #007961;
+  --warning: #814706;
+  --warning-bg: #fff4df;
   --slider-track: #d3d1e2;
   --outline: #d0cfe1;
   --ink-secondary: #41415a;
@@ -437,10 +439,6 @@ html[data-theme='light'] {
     color: #a92142;
     background: #fff1f4;
   }
-  .extensions .ext-warning {
-    color: #814706;
-    background: #fff4df;
-  }
   .shot-observations summary span,
   .shot-observations p.uncertain,
   .discover .unavailable {
@@ -521,7 +519,7 @@ html[data-theme='light'] {
   .cloud-model-dialog #cloud-model-list button[aria-selected='true'] {
     background: #def7f0;
   }
-  .cloud-provider [role='alert'] {
+  .cloud-provider p[role='alert'] {
     color: var(--danger);
   }
   .brief-inner header {

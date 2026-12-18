@@ -3,6 +3,7 @@ import type { Media, Project, Timeline } from './model'
 import { clipMediaIds } from './model'
 import { candid, assertReusable, directionSchema, type CreativeTemplate } from './direction'
 import { validateDraft, type StoryDraft } from './production'
+import { isConversationMessage } from './bridge'
 import type { AgentTarget, Message, Preferences, Usage, Workspace } from './bridge'
 import {
   compactDialogue,
@@ -18,6 +19,20 @@ import {
 } from '../main/assistant/dialogue'
 
 const chatPageSize = 50
+
+// Offsets stay in raw log entries, so a page includes every intervening action,
+// error and compaction marker. Leave a cursor only for earlier conversation.
+function chatPageStart(messages: Message[], before: number) {
+  let count = 0
+  let first = 0
+  for (let i = before - 1; i >= 0; i--) {
+    if (!isConversationMessage(messages[i])) continue
+    if (count === chatPageSize) return first
+    first = i
+    count++
+  }
+  return 0
+}
 
 interface Library {
   active: string
@@ -146,8 +161,12 @@ export class Store {
   // for comparison, outside the saved session, undo stack and sync documents.
   get agent(): Workspace['agent'] {
     if (!this.edit) return
+    return this.agentAt(chatPageStart(this.messages, this.messages.length))
+  }
+  private agentAt(messageOffset: number): Workspace['agent'] {
+    if (!this.edit) return
     const { original, originalDraft, target, start, id } = this.edit
-    const activityStart = Math.max(0, start - this.messageOffset)
+    const activityStart = Math.max(0, start - messageOffset)
     const before = target === 'project' ? original : originalDraft
     const cut = target === 'project' ? this.project.timeline : this.story?.timeline
     // Reading an existing cut or changing creative guidance alone isn't new footage.
@@ -209,9 +228,6 @@ export class Store {
   get messages() {
     return this.session.messages
   }
-  private get messageOffset() {
-    return Math.max(0, this.messages.length - chatPageSize)
-  }
   olderMessages(projectId: unknown, before: unknown) {
     if (projectId !== this.project.id) throw new Error('Project changed. Reopen the conversation.')
     if (
@@ -221,7 +237,7 @@ export class Store {
       before > this.messages.length
     )
       throw new Error('This conversation has changed.')
-    const messageOffset = Math.max(0, before - chatPageSize)
+    const messageOffset = chatPageStart(this.messages, before)
     const messages = this.messages
       .slice(messageOffset, before)
       .map(({ extensions, ...message }) => message)
@@ -229,10 +245,11 @@ export class Store {
   }
   get snapshot(): Workspace {
     const { project, undo, redo, checkpoints, messages, usage } = this.session
+    const page = this.olderMessages(project.id, messages.length)
     return {
       project,
-      agent: this.agent,
-      ...this.olderMessages(project.id, messages.length),
+      agent: this.agentAt(page.messageOffset),
+      ...page,
       compacting: this.compacting,
       usage,
       canUndo: !!undo.length,

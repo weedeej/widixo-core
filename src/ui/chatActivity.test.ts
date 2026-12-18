@@ -70,6 +70,37 @@ test('URL imports show the activity without exposing signed links or raw errors'
   )
 })
 
+test('live and saved analysis labels preserve the filename, method and inspection times', async (t) => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { widixo: { mobile: true } },
+  })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  const { EditorContext } = await import('./editor')
+  const { ActivityText, ChatHistory } = await import('./ChatHistory')
+  const messages: Message[] = ['native', 'media processing'].map((method) => ({
+    role: 'tool',
+    text: 'Analyzing Sky_A.MP4 via ' + method,
+    detail: JSON.stringify({ tool: 'inspect_frames', args: { times: [2.5] } }),
+  }))
+  assert.equal(groupMessages(messages).length, 2)
+  const html = renderToStaticMarkup(
+    createElement(
+      EditorContext.Provider,
+      { value: { project } as ContextType<typeof EditorContext> },
+      createElement(ChatHistory, { messages, partial: '' }),
+    ),
+  )
+  for (const { text } of messages) {
+    const live = renderToStaticMarkup(createElement(ActivityText, { label: progressLabel(text) }))
+    assert.ok(html.includes(live))
+    assert.match(live, /Analyzing Sky_A\.MP4.*via <em>(native|media processing)<\/em>/)
+  }
+  assert.match(html, /2\.5 s/)
+})
+
 test('rendered chat starts collapsed and retains every review and download action', async (t) => {
   // The editor reads its platform flag once on module load.
   Object.defineProperty(globalThis, 'window', {
@@ -117,6 +148,9 @@ test('chat retains the original replies around compaction and offers older messa
   const { EditorContext } = await import('./editor')
   const { ChatHistory } = await import('./ChatHistory')
   const messages: Message[] = [
+    { role: 'tool', text: 'add keyframe' },
+    { role: 'tool', text: 'add keyframe' },
+    { role: 'error', text: 'Offline' },
     { role: 'user', text: 'Keep the opening.' },
     { role: 'assistant', text: '', compacted: true },
     { role: 'assistant', text: 'The opening is unchanged.' },
@@ -130,6 +164,8 @@ test('chat retains the original replies around compaction and offers older messa
       ),
     )
   const paged = render(1, true)
+  assert.equal(paged.match(/data-chat-message=/g)?.length, 2)
+  assert.match(paged, /Add keyframe.*×2.*Offline.*data-chat-message="true">Keep the opening/)
   assert.match(
     paged,
     /Load older conversation.*Keep the opening\..*Context Compacted.*The opening is unchanged\..*Context Compacting/,

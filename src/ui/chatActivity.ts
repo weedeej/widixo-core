@@ -4,6 +4,8 @@ import { chatError, chatText } from './chatText'
 
 export type Activity = { tool: string; calls: Message[] }
 
+export const analysisActivity = /^(Analyzing .+) via (native|media processing)$/s
+
 const toolName = (name: string) =>
   name
     .trim()
@@ -18,7 +20,8 @@ export function groupMessages(messages: Message[]) {
       rows.push(message)
       continue
     }
-    const tool = toolName(message.text)
+    // Analysis headings contain source filenames, whose case and underscores matter.
+    const tool = analysisActivity.test(message.text) ? message.text : toolName(message.text)
     const previous = rows.at(-1)
     if (previous && 'calls' in previous && previous.tool === tool) previous.calls.push(message)
     else rows.push({ tool, calls: [message] })
@@ -129,19 +132,21 @@ export function progressLabel(label: string) {
 
 /** Only approved, readable fields reach the chat. Never fall back to stringifying a result. */
 export function describeCall(message: Message, project: Project) {
-  const tool = toolName(message.text)
+  const detail = readCall(message.detail || '')
+  const tool = toolName(
+    analysisActivity.test(message.text) && typeof detail.tool === 'string' ? detail.tool : message.text,
+  )
   const key = tool.replaceAll(' ', '_')
   if (Object.hasOwn(productionSteps, key)) {
     if (message.role === 'error') return productionSteps[key][1]
-    const { result } = readCall(message.detail || '')
-    const { activity, reviews, total } = fields(result)
+    const { activity, reviews, total } = fields(detail.result)
     if (typeof activity === 'string' && !/[\r\n`{}]/.test(activity)) return words(activity)
     if (key === 'consult_specialists') return count(reviews, 'review')
     if (key === 'search_remotion') return amount(total, 'guide')
     return ''
   }
   if (message.role === 'error') return chatError(message.detail || message.text)
-  const { args, result, target } = readCall(message.detail || '')
+  const { args, result, target } = detail
   const a = fields(args)
   const r = fields(result)
   const before = fields(target)

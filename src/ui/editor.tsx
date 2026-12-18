@@ -51,6 +51,8 @@ interface Editor extends Workspace {
   panel: Panel
   setPanel: (p: Panel) => void
   provider: Provider
+  modelWarningSeen: boolean
+  setModelWarningSeen: (seen: boolean) => void
   progress: Progress | null
   partial: string
   tour: () => void
