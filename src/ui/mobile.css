@@ -453,7 +453,6 @@
 /* Touch library */
 .phone-editor .tabs {
   height: 47px;
-  gap: 25px;
 }
 .phone-editor .tabs button {
   font-size: 14px;
