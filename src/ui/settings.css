@@ -64,7 +64,7 @@ dialog.settings-dialog {
   display: none;
 }
 .settings-choices nav,
-#settings-panel {
+.settings-panel {
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -102,23 +102,23 @@ dialog.settings-dialog {
   color: var(--pale);
   background: var(--tint);
 }
-#settings-panel {
+.settings-panel {
   padding: var(--inset);
   overflow-wrap: anywhere;
   outline: 0;
 }
-#settings-heading {
+.settings-panel .settings-heading {
   margin: 0 0 15px;
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.4px;
 }
-#settings-heading + h4 {
+.settings-panel .settings-heading + h4 {
   margin: 0 0 6px;
   padding: 0;
   border: 0;
 }
-#settings-heading + p {
+.settings-panel .settings-heading + p {
   margin-top: -9px;
 }
 .theme-choices {
@@ -173,30 +173,30 @@ dialog.settings-dialog {
   width: 16px;
   height: 16px;
 }
-#settings-panel kbd {
+.settings-dialog .settings-panel kbd {
   font: inherit;
   border-radius: 4px;
   background: var(--raised);
   padding: 1px 5px;
   color: var(--pale);
 }
-#settings-panel .inference {
+.settings-panel .inference {
   display: flex;
   gap: 12px;
   width: 100%;
   border: 1px solid var(--line);
   padding: 10px 14px;
 }
-#settings-panel .inference span {
+.settings-panel .inference span {
   flex: 1;
 }
-#settings-panel .inference strong {
+.settings-panel .inference strong {
   font-size: 13px;
 }
-#settings-panel .limit {
+.settings-panel .limit {
   padding-bottom: 8px;
 }
-#settings-panel .limit progress {
+.settings-panel .limit progress {
   flex: 1;
 }
 .settings-empty {

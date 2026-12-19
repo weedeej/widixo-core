@@ -1,5 +1,6 @@
 import { mediaExtensions } from '../shared/bridge'
 import { cloud } from './cloud-mode'
+import { animateDismissal, showModal } from './dialog-motion'
 
 // Check before and after fetching a workspace in the background. A new
 // project must not displace a dialog, playback or an unsent message.
@@ -144,7 +145,7 @@ function transferDialog(title: string, label: string) {
   dialog.append(heading, detail)
   dialog.onkeydown = (event) => event.stopPropagation()
   document.body.append(dialog)
-  dialog.showModal()
+  showModal(dialog)
   return { dialog, detail }
 }
 
@@ -179,6 +180,7 @@ export async function upload(projectId: string, id?: string, selection?: File[])
     if (abort.signal.aborted) return false
     throw error
   } finally {
+    animateDismissal(dialog)
     dialog.close()
     dialog.remove()
   }
@@ -208,6 +210,7 @@ export function save(key: string, name: string, localUrl?: string) {
   download.focus()
   return new Promise<boolean>((resolve) => {
     dialog.onclose = () => {
+      animateDismissal(dialog)
       dialog.remove()
       resolve(dialog.returnValue === 'saved')
     }

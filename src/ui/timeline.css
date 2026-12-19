@@ -28,7 +28,7 @@
 .timeline-tabs button.chosen {
   background: var(--base);
 }
-.timeline .timeline-tabs .chosen:after {
+.timeline .timeline-tabs button::after {
   inset: -1px 0 auto;
 }
 .timeline-tabs .spin {

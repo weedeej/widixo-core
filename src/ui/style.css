@@ -50,9 +50,6 @@ button {
   border-radius: 6px;
   white-space: nowrap;
   padding: 0;
-  transition:
-    color 0.12s,
-    background 0.12s;
 }
 button:disabled {
   opacity: 0.38;
@@ -327,12 +324,17 @@ aside {
 .tabs button.chosen {
   color: var(--text);
 }
-.tabs button.chosen:after {
+.tabs button::after {
   content: '';
   height: 2px;
   background: var(--accent);
   position: absolute;
   inset: auto 0 -1px;
+  pointer-events: none;
+}
+.tabs button:not(.chosen)::after {
+  opacity: 0;
+  scale: 0 1;
 }
 .tabs button.chosen svg {
   color: var(--accent);
@@ -365,7 +367,7 @@ aside {
   border: 1px solid #2e2f37;
   border-radius: 6px;
 }
-.search:focus-within {
+label.search:focus-within {
   border-color: var(--accent);
 }
 .search input {

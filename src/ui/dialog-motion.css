@@ -1,0 +1,48 @@
+@keyframes dialog-surface {
+  from {
+    opacity: 0;
+    translate: var(--dialog-offset, 0 8px);
+    scale: var(--dialog-scale, 0.98);
+  }
+}
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: dialog-surface var(--motion-enter) var(--ease-out);
+  }
+  /* Transform keyframes would anchor a fixed notice to the panel. */
+  dialog[open].dialog-fade,
+  dialog[open]::backdrop {
+    animation: dialog-fade var(--motion-enter) var(--ease-out);
+  }
+  @media (max-width: 550px) {
+    .phone-editor dialog {
+      --dialog-offset: 0 24px;
+      --dialog-scale: none;
+    }
+  }
+  .phone-editor dialog.composer-model {
+    --dialog-offset: 100% 0;
+    --dialog-scale: none;
+  }
+
+  dialog.dialog-exit {
+    animation: dialog-surface var(--motion-fast) var(--ease-out) reverse;
+  }
+  dialog.dialog-exit::backdrop {
+    opacity: var(--backdrop-opacity);
+    animation: dialog-fade var(--motion-fast) var(--ease-out) reverse;
+  }
+}
+dialog.dialog-exit,
+dialog.dialog-exit::backdrop {
+  pointer-events: none;
+}
+dialog.dialog-exit * {
+  animation: none !important;
+}

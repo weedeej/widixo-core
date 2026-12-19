@@ -496,10 +496,16 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
           </div>
         )}
       </div>
-      <section ref={panel} tabIndex={-1} id="settings-panel" aria-labelledby="settings-heading">
+      <section
+        ref={panel}
+        tabIndex={-1}
+        id="settings-panel"
+        className="settings-panel"
+        aria-labelledby="settings-heading"
+      >
         {current ? (
           <>
-            <h3 aria-live="polite" id="settings-heading">
+            <h3 aria-live="polite" id="settings-heading" className="settings-heading">
               {current.name}
             </h3>
             <Section id={current.id} filter={current.filter} />
@@ -507,7 +513,7 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
         ) : (
           <div className="settings-empty">
             <SearchX size={28} />
-            <h3 role="status" id="settings-heading">
+            <h3 role="status" id="settings-heading" className="settings-heading">
               {status === 'loading' ? 'Searching extensions…' : 'No matching settings'}
             </h3>
             {status === 'failed' ? (

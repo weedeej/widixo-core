@@ -9,6 +9,7 @@ import {
 } from '../shared/cloud-provider'
 import { optionsFor, type Choice, type ModelOptions } from '../shared/bridge'
 import { invoke, useEditor } from './editor'
+import { presentDialog } from './dialog-motion'
 import { ComposerModelButton, ModelWarning } from './ModelWarning'
 import './cloud-settings.css'
 
@@ -166,6 +167,7 @@ export function ModelPicker({
         <div
           ref={list}
           id="cloud-model-list"
+          className="cloud-model-list"
           role="listbox"
           aria-label="Available models"
           onMouseDown={(event) => event.preventDefault()}
@@ -291,11 +293,7 @@ function ModelDialog({
       </label>
     )
   }
-  useLayoutEffect(() => {
-    const element = dialog.current!
-    element.showModal()
-    return () => element.close()
-  }, [])
+  useLayoutEffect(() => presentDialog(dialog.current!), [])
 
   async function save(id: string) {
     if (locked) return

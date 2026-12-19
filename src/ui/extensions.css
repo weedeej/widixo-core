@@ -111,7 +111,7 @@
   background: var(--accent);
 }
 .ext-switch[aria-checked='true']::after {
-  left: 21px;
+  translate: 14px 0;
   background: #251c3d;
 }
 .ext-empty {

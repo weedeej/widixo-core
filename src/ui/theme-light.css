@@ -1,3 +1,7 @@
+/* This sheet loads once for both themes, including before the editor starts. */
+@import './motion.css';
+@import './dialog-motion.css';
+
 /* The editor and pairing shell share this palette. Keep media and scene colors independent. */
 html[data-theme='light'] {
   color-scheme: light;
@@ -510,13 +514,13 @@ html[data-theme='light'] {
   .cloud-upload:hover span {
     background: #dad0ff;
   }
-  #cloud-model-list {
+  .cloud-model-list {
     box-shadow: var(--lift);
   }
-  .cloud-model-dialog #cloud-model-list {
+  .cloud-model-dialog .cloud-model-list {
     box-shadow: none;
   }
-  .cloud-model-dialog #cloud-model-list button[aria-selected='true'] {
+  .cloud-model-dialog .cloud-model-list button[aria-selected='true'] {
     background: #def7f0;
   }
   .cloud-provider p[role='alert'] {

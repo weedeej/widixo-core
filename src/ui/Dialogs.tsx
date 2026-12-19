@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BookmarkPlus, Check, ChevronRight, FileVideo, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { durationOf } from '../shared/model'
 import { asset } from '../shared/bridge'
 import { clock, type Dialog, mobile, useEditor } from './editor'
+import { showModal } from './dialog-motion'
+import { useDialogRef } from './useDialogRef'
 import { ImportUrl, Source, Sync } from './MediaDialogs'
 import { Settings } from './Settings'
 import { CloudProviderSettings } from './CloudSettings'
@@ -356,10 +358,10 @@ function Body({
 }
 export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactNode }) {
   const { open } = useEditor()
-  const ref = useRef<HTMLDialogElement>(null)
+  const [ref, attach] = useDialogRef()
   const [saving, setSaving] = useState(false)
   useEffect(() => {
-    ref.current?.showModal()
+    showModal(ref.current!)
   }, [])
   const title =
     typeof dialog === 'string'
@@ -379,7 +381,7 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
                   : 'Review'
   return (
     <dialog
-      ref={ref}
+      ref={attach}
       aria-labelledby="dialog-title"
       onCancel={(e) => {
         e.preventDefault()

@@ -48,7 +48,7 @@
 .cloud-model small:empty {
   display: none;
 }
-#cloud-model-list {
+.cloud-model-list {
   position: absolute;
   z-index: 1;
   inset: calc(100% + 4px) 0 auto;
@@ -61,7 +61,7 @@
   border: 1px solid var(--line);
   box-shadow: 0 8px 24px #0006;
 }
-#cloud-model-list button {
+.cloud-model-list button {
   display: block;
   width: 100%;
   min-height: var(--touch, 32px);
@@ -71,25 +71,25 @@
   overflow-wrap: anywhere;
   color: var(--text);
 }
-#cloud-model-list button[aria-selected='true'] {
+.cloud-model-list button[aria-selected='true'] {
   color: var(--mint);
 }
-#cloud-model-list button:hover,
-#cloud-model-list button[data-active='true'] {
+.cloud-model-list button:hover,
+.cloud-model-list button[data-active='true'] {
   background: var(--tint);
   color: var(--pale);
 }
-.cloud-model-dialog #cloud-model-list {
+.cloud-model-dialog .cloud-model-list {
   position: static;
   max-height: min(252px, 32dvh);
   box-shadow: none;
   background: var(--base);
 }
-.cloud-model-dialog #cloud-model-list button {
+.cloud-model-dialog .cloud-model-list button {
   min-height: var(--touch, 35px);
   font-size: 12.5px;
 }
-.cloud-model-dialog #cloud-model-list button[aria-selected='true'] {
+.cloud-model-dialog .cloud-model-list button[aria-selected='true'] {
   background: #79f9d40c;
 }
 .cloud-model-dialog p strong {
@@ -133,11 +133,11 @@
 .cloud-auth-fields .field {
   margin-top: 0;
 }
-#cloud-headers > small {
+.cloud-headers > small {
   display: block;
   margin-top: 6px;
 }
-#cloud-headers > .btn {
+.cloud-headers > .btn {
   margin: 10px 0;
 }
 .cloud-header-row {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, ShieldAlert, ShieldCheck } from 'lucide-react'
 import type { HostApproval } from '../shared/bridge'
 import { invoke, mobile, useEditor } from './editor'
+import { presentDialog } from './dialog-motion'
 import './host-access.css'
 
 function Decision({
@@ -19,11 +20,7 @@ function Decision({
   const ref = useRef<HTMLDialogElement>(null)
   const [busy, wait] = useState(false)
   const [error, report] = useState(false)
-  useLayoutEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
+  useLayoutEffect(() => presentDialog(ref.current!), [])
   async function answer(accept: boolean) {
     if (busy) return
     wait(true)

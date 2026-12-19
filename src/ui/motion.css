@@ -1,0 +1,82 @@
+:root {
+  --motion-fast: 120ms;
+  --motion-enter: 180ms;
+  --ease-out: ease-out;
+}
+
+@keyframes control-enter {
+  from {
+    opacity: 0;
+    translate: 0 var(--entry-offset, 4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  .music-styles label,
+  .source-open,
+  .pick-number,
+  .host-access {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--motion-fast);
+  }
+  input:not([type='range']),
+  textarea,
+  select,
+  .search,
+  .settings-search,
+  .settings-picker,
+  .compose {
+    transition-property: border-color, box-shadow;
+    transition-duration: var(--motion-fast);
+  }
+
+  /* Keep hit areas fixed and leave drag handles and media alone. */
+  button > .lucide {
+    transition: scale var(--motion-fast) var(--ease-out);
+  }
+  button:enabled:active:not(.phone-resize, .brief-handle, .keypoint button, .asset > :first-child) {
+    opacity: 0.82;
+    > .lucide {
+      scale: 0.88;
+    }
+  }
+  .tabs button::after {
+    transition:
+      scale var(--motion-enter) var(--ease-out),
+      opacity var(--motion-fast);
+  }
+  .ext-switch::before,
+  .brief-inner nav button::after {
+    transition: background-color var(--motion-fast);
+  }
+  .ext-switch::after {
+    transition:
+      translate var(--motion-enter) var(--ease-out),
+      background-color var(--motion-fast);
+  }
+  .activity .disclose,
+  .cloud-auth-toggle svg,
+  .phone-resize svg,
+  .browser-install button svg:last-child {
+    transition:
+      transform var(--motion-enter) var(--ease-out),
+      scale var(--motion-fast) var(--ease-out);
+  }
+
+  .toast {
+    --entry-offset: -4px;
+  }
+  .toast,
+  .job,
+  .browser-install p {
+    animation: control-enter var(--motion-enter) var(--ease-out);
+  }
+  .composer-triggers [role='menu'],
+  .composer-menu,
+  .cloud-model-list,
+  .drop-overlay {
+    --entry-offset: 0px;
+    animation: control-enter var(--motion-fast) var(--ease-out);
+  }
+}

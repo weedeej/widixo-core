@@ -3,13 +3,15 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Sparkles } from '
 import type { Progress } from '../shared/bridge'
 import { chatText } from './chatText'
 import { invoke, useEditor } from './editor'
+import { presentDialog } from './dialog-motion'
+import { useDialogRef } from './useDialogRef'
 import { useDragHandle } from './useDragHandle'
 import { cloud } from './cloud-mode'
 import './brief.css'
 
 export function BriefDialog({ brief }: { brief: NonNullable<Progress['brief']> }) {
   const { setPlaying } = useEditor()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [dialog, attach] = useDialogRef()
   const restore = useRef<HTMLButtonElement>(null)
   const [minimized, minimize] = useState(false)
   const [step, go] = useState(0)
@@ -35,9 +37,7 @@ export function BriefDialog({ brief }: { brief: NonNullable<Progress['brief']> }
       return
     }
     setPlaying(false)
-    const el = dialog.current!
-    el.showModal()
-    return () => el.close()
+    return presentDialog(dialog.current!)
   }, [minimized, setPlaying])
   useLayoutEffect(() => {
     if (minimized) return
@@ -80,7 +80,7 @@ export function BriefDialog({ brief }: { brief: NonNullable<Progress['brief']> }
     )
   return (
     <dialog
-      ref={dialog}
+      ref={attach}
       className="brief-dialog"
       aria-labelledby="brief-question"
       onCancel={(event) => {

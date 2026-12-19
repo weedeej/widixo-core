@@ -102,16 +102,6 @@
 .phone-editor dialog.composer-model .dialog-inner {
   min-height: 100%;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .phone-editor dialog.composer-model[open] {
-    animation: composer-slide-in 180ms ease-out;
-  }
-}
-@keyframes composer-slide-in {
-  from {
-    transform: translateX(100%);
-  }
-}
 .compose .composer-context {
   overflow-x: auto;
   overscroll-behavior-x: contain;

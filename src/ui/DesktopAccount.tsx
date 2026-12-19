@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Cloud, CloudAlert, UserRound, X } from 'lucide-react'
 import type { DesktopAccountState } from '../shared/bridge'
 import { IconButton, invoke, useEditor } from './editor'
+import { presentDialog } from './dialog-motion'
+import { useDialogRef } from './useDialogRef'
 
 export function DesktopAccount({ onOpen }: { onOpen: (open: boolean) => void }) {
   const { progress } = useEditor()
@@ -10,7 +12,7 @@ export function DesktopAccount({ onOpen }: { onOpen: (open: boolean) => void }) 
   const [shown, show] = useState(false)
   const [command, setCommand] = useState('')
   const [error, report] = useState('')
-  const ref = useRef<HTMLDialogElement>(null)
+  const [ref, attach] = useDialogRef()
   useEffect(() => {
     let current = true
     const update = (value: DesktopAccountState) => {
@@ -36,8 +38,7 @@ export function DesktopAccount({ onOpen }: { onOpen: (open: boolean) => void }) 
     const dialog = ref.current
     onOpen(shown)
     if (!dialog) return
-    dialog.showModal()
-    return () => dialog.close()
+    return presentDialog(dialog)
   }, [shown, onOpen])
   const connecting = command === 'desktop_signin'
   async function run(tool: string) {
@@ -88,7 +89,7 @@ export function DesktopAccount({ onOpen }: { onOpen: (open: boolean) => void }) 
       {shown &&
         createPortal(
           <dialog
-            ref={ref}
+            ref={attach}
             aria-labelledby="desktop-account-title"
             onKeyDown={(e) => e.stopPropagation()}
             onCancel={(e) => {

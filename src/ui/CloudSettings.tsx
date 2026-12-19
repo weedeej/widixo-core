@@ -110,6 +110,7 @@ function Authentication({
       </button>
       <div
         id="cloud-headers"
+        className="cloud-headers"
         hidden={!open}
         onInvalid={(event) => {
           if (!open) {
