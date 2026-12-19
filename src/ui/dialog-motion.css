@@ -1,12 +1,16 @@
 @keyframes dialog-surface {
   from {
-    opacity: 0;
-    translate: var(--dialog-offset, 0 8px);
-    scale: var(--dialog-scale, 0.98);
+    opacity: 0.35;
+    translate: var(--dialog-offset, 0 4px);
   }
 }
 @keyframes dialog-fade {
   from {
+    opacity: 0.35;
+  }
+}
+@keyframes dialog-dismiss {
+  to {
     opacity: 0;
   }
 }
@@ -22,27 +26,32 @@
   }
   @media (max-width: 550px) {
     .phone-editor dialog {
-      --dialog-offset: 0 24px;
-      --dialog-scale: none;
+      --dialog-offset: 0 10px;
     }
   }
   .phone-editor dialog.composer-model {
-    --dialog-offset: 100% 0;
-    --dialog-scale: none;
+    --dialog-offset: 16px 0;
   }
 
-  dialog.dialog-exit {
-    animation: dialog-surface var(--motion-fast) var(--ease-out) reverse;
-  }
-  dialog.dialog-exit::backdrop {
-    opacity: var(--backdrop-opacity);
-    animation: dialog-fade var(--motion-fast) var(--ease-out) reverse;
+  .dialog-exit,
+  .dialog-exit::backdrop {
+    /* Keep the dimmer fading evenly after the controls are already gone. */
+    animation: dialog-dismiss 90ms ease-out both;
   }
 }
-dialog.dialog-exit,
-dialog.dialog-exit::backdrop {
+.dialog-exit,
+.dialog-exit::backdrop {
   pointer-events: none;
 }
-dialog.dialog-exit * {
-  animation: none !important;
+.dialog-exit {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dialog-exit::backdrop {
+  background: var(--backdrop-color);
+  opacity: var(--backdrop-opacity);
 }

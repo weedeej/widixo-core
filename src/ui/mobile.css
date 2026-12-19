@@ -17,8 +17,8 @@
   touch-action: manipulation;
   border-radius: 10px;
 }
-.phone-editor button:active:enabled {
-  filter: brightness(1.25);
+.phone-editor button:enabled {
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .phone-editor input,
 .phone-editor textarea {
@@ -128,12 +128,24 @@
 .phone-nav [aria-current] .lucide {
   stroke-width: 2.3;
 }
+/* Only animate opening and closing the preview. Switching panes changes the
+   available space and should lay out the workspace at its final size once. */
+@property --preview-fraction {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@property --drag-offset {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 .phone-workspace {
   --grip: 28px;
   --preview-size: min(56.25vw + 110px, 48%, max(160px, 100% - 240px - var(--grip)));
   --split: clamp(
       0px,
-      var(--preview-position, var(--preview-size)) + var(--drag-offset, 0px),
+      var(--preview-size) * var(--preview-fraction, 1) + var(--drag-offset, 0px),
       var(--preview-size)
     )
     var(--grip) minmax(0, 1fr);
@@ -148,7 +160,7 @@
   --preview-size: min(56.25vw + 110px, 48%, max(160px, 100% - 264px - var(--touch) - var(--grip)));
 }
 .phone-workspace[data-expanded='true'] {
-  --preview-position: 0px;
+  --preview-fraction: 0;
 }
 .phone-workspace[data-expanded='true']:not(.resizing) .monitor {
   visibility: hidden;
@@ -179,12 +191,14 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .phone-workspace:not(.resizing) {
+    /* Return the offset to zero in sync with the preview, starting at the
+       finger's release position even after a long drag. */
     transition:
-      grid-template-rows 180ms ease-out,
-      grid-template-columns 180ms ease-out;
+      --preview-fraction var(--motion-enter) var(--ease-out),
+      --drag-offset var(--motion-enter) var(--ease-out);
   }
   .phone-workspace[data-expanded='true']:not(.resizing) .monitor {
-    transition: visibility 0s 180ms;
+    transition: visibility 0s var(--motion-enter);
   }
 }
 .phone-workspace > :is(.library, aside, .timeline) {

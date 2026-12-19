@@ -1,24 +1,40 @@
 :root {
-  --motion-fast: 120ms;
-  --motion-enter: 180ms;
-  --ease-out: ease-out;
+  --motion-fast: 60ms;
+  --motion-enter: 120ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes control-enter {
   from {
-    opacity: 0;
+    opacity: 0.65;
     translate: 0 var(--entry-offset, 4px);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  button,
-  .music-styles label,
-  .source-open,
-  .pick-number,
-  .host-access {
-    transition-property: color, background-color, border-color, box-shadow, opacity;
-    transition-duration: var(--motion-fast);
+  /* Touch browsers can keep :active after release. Use their native tap
+     feedback and reserve the press/release effect for a hovering pointer. */
+  @media (hover: hover) {
+    button,
+    .music-styles label,
+    .source-open,
+    .pick-number,
+    .host-access {
+      transition-property: color, background-color, border-color, opacity;
+      transition-duration: var(--motion-fast);
+      transition-timing-function: var(--ease-out);
+    }
+    button > .lucide {
+      transition: scale var(--motion-fast) var(--ease-out);
+    }
+    button:enabled:active:not(.phone-resize, .brief-handle, .keypoint button, .asset > :first-child) {
+      opacity: 0.82;
+      transition-duration: 0s;
+      > .lucide {
+        scale: 0.92;
+        transition-duration: 0s;
+      }
+    }
   }
   input:not([type='range']),
   textarea,
@@ -31,16 +47,6 @@
     transition-duration: var(--motion-fast);
   }
 
-  /* Keep hit areas fixed and leave drag handles and media alone. */
-  button > .lucide {
-    transition: scale var(--motion-fast) var(--ease-out);
-  }
-  button:enabled:active:not(.phone-resize, .brief-handle, .keypoint button, .asset > :first-child) {
-    opacity: 0.82;
-    > .lucide {
-      scale: 0.88;
-    }
-  }
   .tabs button::after {
     transition:
       scale var(--motion-enter) var(--ease-out),
