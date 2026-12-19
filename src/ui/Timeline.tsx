@@ -698,6 +698,7 @@ export function TimelineEditor() {
                   .filter((c) => c.track === track)
                   .map((c) => {
                     const source = media.find((m) => m.id === c.mediaId)
+                    const poster = track === 'video' ? asset(source?.poster) : undefined
                     const view = c.id === drag?.id ? drag : c
                     const name = c.text ?? source?.name
                     return (
@@ -712,11 +713,8 @@ export function TimelineEditor() {
                         onPointerDown={(e) => grab(e, c)}
                         onDoubleClick={readOnly ? undefined : () => select(c)}
                       >
-                        {track === 'video' && (
-                          <div
-                            className="frames"
-                            style={{ backgroundImage: 'url("' + asset(source?.poster) + '")' }}
-                          />
+                        {poster && (
+                          <div className="frames" style={{ backgroundImage: 'url("' + poster + '")' }} />
                         )}
                         {track === 'audio' && source && (
                           <Waveform

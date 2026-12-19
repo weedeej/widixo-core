@@ -207,7 +207,11 @@ export function Monitor() {
             <span>
               <CloudUpload size={18} /> Import media
             </span>
-            <small id="upload-policy">Media stays in this browser. Projects sync to your account.</small>
+            <small id="upload-policy">
+              {window.widixo.guest
+                ? 'Guest projects and media stay in this browser.'
+                : 'Media stays in this browser. Projects sync to your account.'}
+            </small>
           </button>
         ) : !total ? (
           <button className="empty-screen" onClick={() => run('import')}>

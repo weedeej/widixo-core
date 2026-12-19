@@ -207,25 +207,23 @@ export function Library() {
                 <button className="music-launch" onClick={() => open({ compose: showSource })}>
                   <Music2 /> Compose music
                 </button>
+                <button
+                  className="btn"
+                  title="Import from URL"
+                  aria-label="Import from URL"
+                  onClick={() => open({ importUrl: showSource })}
+                >
+                  <Link2 /> Import URL
+                </button>
                 {!cloud && (
-                  <>
-                    <button
-                      className="btn"
-                      title="Import from URL"
-                      aria-label="Import from URL"
-                      onClick={() => open({ importUrl: showSource })}
-                    >
-                      <Link2 /> Import URL
-                    </button>
-                    <button
-                      className="music-launch youtube"
-                      title="Import from YouTube"
-                      aria-label="Import from YouTube"
-                      onClick={() => open('youtube')}
-                    >
-                      <SquarePlay /> YouTube
-                    </button>
-                  </>
+                  <button
+                    className="music-launch youtube"
+                    title="Import from YouTube"
+                    aria-label="Import from YouTube"
+                    onClick={() => open('youtube')}
+                  >
+                    <SquarePlay /> YouTube
+                  </button>
                 )}
               </div>
             )}

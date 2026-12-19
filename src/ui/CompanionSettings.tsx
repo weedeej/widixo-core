@@ -15,6 +15,9 @@ function WebAddress({
   busy: boolean
 }) {
   const [copied, setCopied] = useState(false)
+  const [privateLink, setPrivateLink] = useState(false)
+  const external = web.externalUrl && !privateLink
+  const url = external ? web.externalUrl! : web.url
   const link = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!copied) return
@@ -23,71 +26,80 @@ function WebAddress({
   }, [copied])
   async function copy() {
     try {
-      await navigator.clipboard.writeText(web.url)
+      await navigator.clipboard.writeText(url)
       setCopied(true)
     } catch {
       if (link.current) window.getSelection()?.selectAllChildren(link.current)
     }
   }
-  const local = new URL(web.url).hostname === '127.0.0.1'
+  const local = new URL(url).hostname === '127.0.0.1'
   return (
     <div className="web-address">
-      {!local && (
-        <QRCodeSVG
-          value={web.url}
-          level="M"
-          size={116}
-          marginSize={4}
-          title="Open the web app on this network"
-        />
-      )}
+      {!local && <QRCodeSVG value={url} level="M" size={116} marginSize={4} title="Open the web app" />}
       <div>
         <div className="actions wrap">
-          <span ref={link}>{web.url}</span>
+          <span ref={link}>{url}</span>
           <button className="btn" onClick={copy}>
             {copied ? <Check size={14} /> : <Copy size={14} />}
             {copied ? 'Copied' : 'Copy link'}
           </button>
+          {web.externalUrl && (
+            <button
+              className="btn"
+              onClick={() => {
+                setPrivateLink(!privateLink)
+                setCopied(false)
+              }}
+            >
+              {external ? 'Local address' : 'External address'}
+            </button>
+          )}
         </div>
-        <p>
-          {local
-            ? 'This address works only on this computer. To connect another device, stop the host and select your Wi-Fi adapter.'
-            : 'First, save the public certificate and trust it on your device. Then scan the code and choose Install Widixo.'}
-        </p>
-        {!web.persisted && (
-          <p role="alert">
-            Secure storage is unavailable. This certificate will change when you restart the web app.
-          </p>
+        {!external && (
+          <>
+            <p>
+              {local
+                ? 'This address works only on this computer. To connect another device, stop the host and select your Wi-Fi adapter.'
+                : 'First, save the public certificate and trust it on your device. Then scan the code and choose Install Widixo.'}
+            </p>
+            {!web.persisted && (
+              <p role="alert">
+                Secure storage is unavailable. This certificate will change when you restart the web app.
+              </p>
+            )}
+            <div className="actions wrap">
+              <button className="btn" disabled={busy} onClick={save}>
+                <ShieldCheck size={15} />
+                Save certificate
+              </button>
+              <details className="web-trust">
+                <summary>How to trust it</summary>
+                <p>
+                  Transfer the .cer file privately. Check its SHA-256 fingerprint against the one below
+                  before trusting it. Stop if the fingerprint differs or the browser still shows a
+                  warning.
+                </p>
+                <code>{web.fingerprint}</code>
+                <p>
+                  Valid until {new Date(web.expires).toLocaleDateString()}. A new host address needs a
+                  new certificate.
+                </p>
+                <p>
+                  <b>Windows</b> · Install the certificate for the current user in Trusted Root
+                  Certification Authorities.
+                </p>
+                <p>
+                  <b>Android</b> · Search Settings for “Install a certificate” and choose CA certificate.
+                </p>
+                <p>
+                  <b>iPhone or iPad</b> · Install the profile in Settings, then enable full trust under
+                  General → About → Certificate Trust Settings. In Safari, use Share → Add to Home
+                  Screen.
+                </p>
+              </details>
+            </div>
+          </>
         )}
-        <div className="actions wrap">
-          <button className="btn" disabled={busy} onClick={save}>
-            <ShieldCheck size={15} />
-            Save certificate
-          </button>
-          <details className="web-trust">
-            <summary>How to trust it</summary>
-            <p>
-              Transfer the .cer file privately. Check its SHA-256 fingerprint against the one below
-              before trusting it. Stop if the fingerprint differs or the browser still shows a warning.
-            </p>
-            <code>{web.fingerprint}</code>
-            <p>
-              Valid until {new Date(web.expires).toLocaleDateString()}. A new host address needs a new
-              certificate.
-            </p>
-            <p>
-              <b>Windows</b> · Install the certificate for the current user in Trusted Root Certification
-              Authorities.
-            </p>
-            <p>
-              <b>Android</b> · Search Settings for “Install a certificate” and choose CA certificate.
-            </p>
-            <p>
-              <b>iPhone or iPad</b> · Install the profile in Settings, then enable full trust under
-              General → About → Certificate Trust Settings. In Safari, use Share → Add to Home Screen.
-            </p>
-          </details>
-        </div>
       </div>
     </div>
   )

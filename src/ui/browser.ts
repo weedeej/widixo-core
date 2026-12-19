@@ -1,6 +1,19 @@
 import { mediaExtensions } from '../shared/bridge'
 import { cloud } from './cloud-mode'
 
+// Check before and after fetching a workspace in the background. A new
+// project must not displace a dialog, playback or an unsent message.
+export function editorIdle() {
+  return (
+    !document.hidden &&
+    !document.querySelector(
+      'dialog[open], input[type=file], .composer-chip, #monitor [aria-label^="Pause"]',
+    ) &&
+    !document.activeElement?.matches('input, [contenteditable=true]') &&
+    !Array.from(document.querySelectorAll('textarea')).some((field) => field.value)
+  )
+}
+
 // The host authenticates requests with a secure, HttpOnly cookie. Neither the
 // browser UI nor the service worker needs a token or the desktop's file paths.
 export type PairStatus = {

@@ -1,6 +1,15 @@
+import type { ModelOptions } from './bridge'
+
 export const openAI = 'https://api.openai.com/v1'
 export const openRouter = 'https://openrouter.ai/api/v1'
 export const defaultAuth = { authHeader: 'Authorization', authPrefix: 'Bearer' }
+
+// Returned only when opening the connected session picker. Keep the full
+// catalog out of ordinary status checks and editing requests.
+export interface CloudModelCatalog {
+  models: string[]
+  options: ModelOptions[]
+}
 
 export const batchModelMessage =
   'OpenRouter runs this model through its Batch API. Choose a live model without “:batch” for interactive editing. Live pricing may be higher.'
@@ -23,4 +32,4 @@ export interface CloudConnection {
   headerNames: string[]
 }
 
-export type CloudAccount = { id: string; email: string; method?: 'email' | 'google' }
+export type CloudAccount = { id: string; email: string; method?: 'email' | 'google' | 'openai' }

@@ -76,7 +76,7 @@ const cloudCategories = [
     group: 'Assistant',
     name: 'API provider',
     keywords:
-      'connect disconnect OpenAI OpenRouter compatible BYOK API key default model ID switch change load models list search catalog manual custom HTTPS base URL endpoint authentication authorization bearer prefix headers x-api-key vision share sampled frames audio samples',
+      'connect disconnect OpenAI OpenRouter compatible BYOK API key default model ID switch change load models list search catalog manual custom HTTPS base URL endpoint authentication authorization bearer prefix headers x-api-key vision share sampled frames audio samples reasoning effort speed tier',
   },
   {
     id: 'usage',
@@ -89,6 +89,13 @@ const cloudCategories = [
     group: 'Assistant',
     name: 'Data sharing',
     keywords: 'privacy prompts context files messages tool results sampled frames footage audio samples',
+  },
+  {
+    id: 'skills',
+    group: 'Extensions',
+    name: 'Skills',
+    keywords:
+      'skill.md markdown add import create save edit remove enable disable category instructions guides',
   },
   {
     id: 'workspace',
@@ -121,13 +128,32 @@ export function matchesSettingsFilter(
   return words(filter).every((term) => text.includes(term))
 }
 
-export function searchCloudSettings(query: string, models: string[] = []) {
+function matchingCategory(
+  terms: string[],
+  id: SettingsCategory,
+  group: string,
+  name: string,
+  keywords: string,
+  models: string[],
+  catalog?: ExtensionCatalog,
+) {
+  const text = words([group, name, keywords, ...(id === 'assistant' ? models : [])].join(' ')).join(' ')
+  const filter = terms.filter((term) => !text.includes(term)).join(' ')
+  const items = id === 'skills' ? catalog?.skills : id === 'mcp' ? catalog?.servers : undefined
+  if (filter && !items?.some((item) => matchesSettingsFilter(filter, item))) return []
+  return [{ id, group, name, filter }]
+}
+
+export function searchCloudSettings(
+  query: string,
+  models: string[] = [],
+  catalog?: ExtensionCatalog,
+  guest = false,
+) {
   const terms = words(query)
-  return cloudCategories.flatMap(({ id, group, name, keywords }) => {
-    const text = words([group, name, keywords, ...(id === 'assistant' ? models : [])].join(' ')).join(
-      ' ',
-    )
-    return terms.every((term) => text.includes(term)) ? [{ id, group, name, filter: '' }] : []
+  return cloudCategories.flatMap(({ id, group, name: original, keywords }) => {
+    const name = id === 'workspace' && guest ? 'Local workspace' : original
+    return matchingCategory(terms, id, group, name, keywords, models, catalog)
   })
 }
 
@@ -151,17 +177,11 @@ export function searchSettings(
       keywords += mobile
         ? ' mobile companion'
         : ' adapter address approve trusted phones forget code startup stop qr certificate https'
-    if (!mobile && id === 'skills')
+    if (id === 'skills')
       keywords += ' add import install create save edit remove enable disable npx package repository'
-    if (!mobile && id === 'mcp')
+    if (id === 'mcp')
       keywords +=
         ' add http stdio command environment token permissions allow refresh remove enable disable oauth bearer headers custom'
-    if (id === 'assistant') keywords += ' ' + models.join(' ')
-
-    const text = words([group, name, keywords].join(' ')).join(' ')
-    const filter = terms.filter((term) => !text.includes(term)).join(' ')
-    const items = id === 'skills' ? catalog?.skills : id === 'mcp' ? catalog?.servers : undefined
-    if (filter && !items?.some((item) => matchesSettingsFilter(filter, item))) return []
-    return [{ id, group, name, filter }]
+    return matchingCategory(terms, id, group, name, keywords, models, catalog)
   })
 }

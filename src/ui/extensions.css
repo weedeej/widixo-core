@@ -238,3 +238,28 @@
 .mcp-header .btn {
   padding-inline: 10px;
 }
+.phone-editor .extensions {
+  overflow-wrap: anywhere;
+}
+.phone-editor .extensions :is(.ext-link, .ext-back, .ext-switch) {
+  min-height: var(--touch);
+}
+.phone-editor .extensions .ext-tools input[type='checkbox'] {
+  min-height: 0;
+}
+.phone-editor .extensions .ext-tools label {
+  min-height: var(--touch);
+}
+@media (max-width: 700px) {
+  .phone-editor .mcp-header {
+    grid-template-columns: minmax(0, 1fr) var(--touch);
+  }
+  .phone-editor .mcp-header input {
+    grid-column: 1;
+  }
+  .phone-editor .mcp-header .btn {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+}

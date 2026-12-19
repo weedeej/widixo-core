@@ -123,8 +123,18 @@ export class Store {
   private file(id: string) {
     return this.storage.join(this.root, id + '.json')
   }
-  private load(id: string) {
-    if (!this.library.projects.some((p) => p.id === id)) throw new Error('Project not found')
+  // Refresh after a verified sync without replacing the store referenced by
+  // the editor, assistant and already-paired devices.
+  reload() {
+    if (this.edit || this.compacting) throw new Error('Wait for the current edit to finish.')
+    const library = this.storage.read<Library>(this.index)
+    const session = this.load(library.active, library)
+    this.library = library
+    this.session = session
+    this.onChange(this.snapshot)
+  }
+  private load(id: string, library = this.library) {
+    if (!library.projects.some((p) => p.id === id)) throw new Error('Project not found')
     const session = this.storage.read<Session>(this.file(id))
     if (session.version !== 1 || session.project.id !== id) throw new Error('Incompatible project')
     return session

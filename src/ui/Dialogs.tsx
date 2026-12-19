@@ -50,7 +50,7 @@ function Body({
     if ('settings' in d) return <Settings initial={d.settings} />
     if ('creative' in d) return <Creative template={d.creative} />
     if ('compose' in d) return <ComposeMusic onCreated={d.compose} />
-    if ('importUrl' in d) return cloud ? null : <ImportUrl onImported={d.importUrl} />
+    if ('importUrl' in d) return <ImportUrl onImported={d.importUrl} />
     if ('source' in d) return <Source item={d.source} />
     return <video autoPlay playsInline controls src={asset(d.preview)} className="preview" />
   }
@@ -64,7 +64,7 @@ function Body({
     case 'projects':
       return (
         <>
-          {cloud && (
+          {cloud && !window.widixo.guest && (
             <p>
               Edits sync to your account. Original media stays in this browser. Relink it when you switch
               devices.

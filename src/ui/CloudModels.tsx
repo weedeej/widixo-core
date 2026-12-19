@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ListFilter, LoaderCircle, RefreshCw, X } from 'lucide-react'
-import { batchModelMessage, isOpenRouterBatch, openRouter } from '../shared/cloud-provider'
+import {
+  batchModelMessage,
+  isOpenRouterBatch,
+  openRouter,
+  type CloudModelCatalog,
+} from '../shared/cloud-provider'
+import { optionsFor, type Choice, type ModelOptions } from '../shared/bridge'
 import { invoke, useEditor } from './editor'
 import { ComposerModelButton, ModelWarning } from './ModelWarning'
 import './cloud-settings.css'
@@ -17,11 +23,13 @@ export function ModelPicker({
   model,
   change,
   loadDraft,
+  onOptions,
 }: {
   label: string
   model: string
   change: (id: string) => void
   loadDraft?: (form: HTMLFormElement) => Promise<string[]>
+  onOptions?: (options: ModelOptions[]) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -63,7 +71,11 @@ export function ModelPicker({
     input.current?.select()
     setOpen(true)
     try {
-      const ids: string[] = await (loadDraft ? loadDraft(form) : invoke('cloud_active_models'))
+      const result: string[] | CloudModelCatalog = await (loadDraft
+        ? loadDraft(form)
+        : invoke('cloud_active_models', onOptions ? { includeOptions: true } : {}))
+      const ids = Array.isArray(result) ? result : result.models
+      if (!Array.isArray(result)) onOptions?.(result.options)
       setModels(ids)
       setNotice(ids.length ? '' : 'No live models were listed. Enter a model ID manually.')
     } catch (error) {
@@ -241,6 +253,44 @@ function ModelDialog({
   const [busy, wait] = useState(false)
   const session = mode === 'session'
   const locked = busy || disabled
+  const initial = session ? optionsFor(provider, current) : undefined
+  const [catalog, setCatalog] = useState<ModelOptions[]>()
+  const [requestedEffort, setEffort] = useState<string>()
+  const [requestedTier, setTier] = useState<string>()
+  const selected = model.trim()
+  const saved = selected === current ? initial : undefined
+  const options = catalog ? catalog.find((item) => item.model === selected) : saved
+  const effort =
+    options?.efforts.find((c) => c.id === (requestedEffort ?? saved?.defaultEffort))?.id || ''
+  const serviceTier =
+    options?.tiers.find((c) => c.id === (requestedTier ?? saved?.defaultTier))?.id || ''
+  const changed =
+    model.trim() !== current ||
+    effort !== (initial?.defaultEffort || '') ||
+    serviceTier !== (initial?.defaultTier || '')
+  function choice(
+    label: string,
+    items: Choice[],
+    value: string,
+    select: (value: string) => void,
+    fallback?: string,
+  ) {
+    if (!items.length) return null
+    const defaultName = catalog && items.find((item) => item.id === fallback)?.name
+    return (
+      <label className="field">
+        {label}
+        <select value={value} onChange={(e) => select(e.target.value)}>
+          <option value="">Provider default{defaultName && ' · ' + defaultName}</option>
+          {items.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
   useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
@@ -254,7 +304,10 @@ function ModelDialog({
     report('')
     wait(true)
     try {
-      await invoke(session ? 'cloud_select_model' : 'cloud_default_model', { model: id })
+      await invoke(session ? 'cloud_select_model' : 'cloud_default_model', {
+        model: id,
+        ...(session && id && options && { effort, serviceTier }),
+      })
       onSaved?.()
       close()
     } catch (e) {
@@ -283,7 +336,7 @@ function ModelDialog({
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault()
-          if (model.trim() && model.trim() !== current) void save(model.trim())
+          if (model.trim() && changed) void save(model.trim())
         }}
       >
         <div className="dialog-title">
@@ -313,11 +366,18 @@ function ModelDialog({
           <ModelPicker
             label={session ? 'Model ID' : 'Default model'}
             model={model}
+            onOptions={session ? setCatalog : undefined}
             change={(id) => {
               setModel(id)
+              if (id.trim() !== model.trim()) {
+                setEffort(undefined)
+                setTier(undefined)
+              }
               report('')
             }}
           />
+          {options && choice('Reasoning', options.efforts, effort, setEffort, options.defaultEffort)}
+          {options && choice('Speed', options.tiers, serviceTier, setTier, options.defaultTier)}
         </fieldset>
         {error && <p role="alert">{error}</p>}
         <div className="actions end">
@@ -326,7 +386,10 @@ function ModelDialog({
               className="btn"
               type="button"
               onClick={() => save('')}
-              disabled={locked || current === provider.defaultModel}
+              disabled={
+                locked ||
+                (current === provider.defaultModel && !initial?.defaultEffort && !initial?.defaultTier)
+              }
             >
               Use default
             </button>
@@ -335,11 +398,7 @@ function ModelDialog({
           <button className="btn" type="button" onClick={close} disabled={busy}>
             Cancel
           </button>
-          <button
-            className="primary"
-            type="submit"
-            disabled={locked || !model.trim() || model.trim() === current}
-          >
+          <button className="primary" type="submit" disabled={locked || !model.trim() || !changed}>
             {busy && <LoaderCircle className="spin" />}
             {session ? 'Use model' : 'Test and save'}
           </button>

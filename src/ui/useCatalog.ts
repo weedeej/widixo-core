@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ExtensionCatalog } from '../shared/extensions'
 import { invoke } from './editor'
-import { cloud } from './cloud-mode'
 
-const empty = { skills: [], servers: [] }
-const useEmptyCatalog = () => ({ catalog: empty, status: 'loaded' as const, reload: () => {} })
-
-export const useCatalog = cloud ? useEmptyCatalog : useExtensionCatalog
-
-function useExtensionCatalog() {
+export function useCatalog() {
   const [catalog, setCatalog] = useState<ExtensionCatalog>({ skills: [], servers: [] })
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const latest = useRef(0)

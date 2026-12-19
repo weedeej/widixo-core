@@ -86,26 +86,24 @@ function CommandButton({
       </button>
       {expanded && (
         <div ref={menu} role="menu" aria-label="Commands and mentions">
-          {triggers
-            .filter(([symbol]) => !(cloud && symbol === '$'))
-            .map(([symbol, label]) => (
-              <button
-                key={symbol}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                aria-label={label}
-                aria-haspopup="listbox"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  expand(false)
-                  start(symbol)
-                }}
-              >
-                <span>{symbol}</span>
-                {label}
-              </button>
-            ))}
+          {triggers.map(([symbol, label]) => (
+            <button
+              key={symbol}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-label={label}
+              aria-haspopup="listbox"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                expand(false)
+                start(symbol)
+              }}
+            >
+              <span>{symbol}</span>
+              {label}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -164,7 +162,7 @@ export function Composer({
     setDraft({ prompt: text, selected: next })
     setIndex(0)
     const at = suggest ? triggerAt(text, cursor) : undefined
-    setTrigger(cloud && at?.symbol === '$' ? undefined : at)
+    setTrigger(at)
   }
   function insert(text: string, cursor: number, suggest = false, picked?: Reference) {
     input.current?.focus({ preventScroll: true })
@@ -211,7 +209,11 @@ export function Composer({
     if (progress && !steering) return
     if (status !== 'loaded' && hasMentions(prompt)) {
       if (status === 'failed') void reload()
-      return notify('Loading skills and MCP servers. Check the mentions before sending again.')
+      return notify(
+        cloud
+          ? 'Loading skills. Check the mentions before sending again.'
+          : 'Loading skills and MCP servers. Check the mentions before sending again.',
+      )
     }
     try {
       const references = parseReferences(prompt, options, refs)

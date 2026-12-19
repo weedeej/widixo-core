@@ -154,7 +154,18 @@ export interface HostApproval {
   title: string
   detail: string
 }
+export interface DesktopAccountState {
+  email?: string
+  welcome?: boolean
+  saving?: boolean
+  pending?: boolean
+  conflict?: boolean
+  error?: string
+  expired?: boolean
+}
 export type Event =
+  | { type: 'desktop_account'; value: DesktopAccountState }
+  | { type: 'extensions_changed'; value: null }
   | { type: 'host_approval'; value: HostApproval | null }
   | { type: 'view'; value: EditorView }
   | { type: 'state'; value: Workspace }
@@ -167,6 +178,7 @@ export interface RenderResult {
 }
 export interface Desktop {
   cloud?: boolean
+  guest?: boolean
   asset?: (path: string) => string | undefined
   mobile?: boolean
   invoke: (tool: string, args?: Command['args']) => Promise<any>
@@ -232,6 +244,6 @@ export interface CompanionStatus {
   trusted: { id: string; name: string }[]
   activeId?: string
   startup?: { ip: string; label: string; web?: boolean }
-  web?: { url: string; fingerprint: string; expires: string; persisted: boolean }
+  web?: { url: string; externalUrl?: string; fingerprint: string; expires: string; persisted: boolean }
   warning?: string
 }

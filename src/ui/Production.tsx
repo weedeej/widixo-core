@@ -122,9 +122,11 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
               onClick={async () => {
                 if (!provider.connected) {
                   notify(
-                    cloud
-                      ? 'Connect an API provider in Settings first.'
-                      : 'Connect Codex in Settings first.',
+                    window.widixo.guest
+                      ? 'Sign in to use Assistant.'
+                      : cloud
+                        ? 'Connect an API provider in Settings first.'
+                        : 'Connect Codex in Settings first.',
                   )
                   return
                 }
@@ -173,7 +175,8 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
   const canStart = available.some((m) => ids.includes(m.id) && m.kind !== 'audio')
   function start() {
     if (!provider.connected) {
-      open('settings')
+      if (window.widixo.guest) void run('cloud_sign_in')
+      else open('settings')
       return
     }
     if (!t) return
@@ -267,7 +270,13 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
         ) : (
           <button className="primary" disabled={!canStart || !!progress} onClick={start}>
             <WandSparkles />
-            {provider.connected ? 'Make rough cut' : cloud ? 'Connect provider' : 'Connect Codex'}
+            {provider.connected
+              ? 'Make rough cut'
+              : window.widixo.guest
+                ? 'Sign in'
+                : cloud
+                  ? 'Connect provider'
+                  : 'Connect Codex'}
           </button>
         )}
       </div>

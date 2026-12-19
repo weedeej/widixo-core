@@ -328,7 +328,7 @@ const icons = {
 
 function Section({ id, filter }: { id: SettingsCategory; filter: string }) {
   if (id === 'appearance') return <AppearanceSettings />
-  if (cloud) {
+  if (cloud && id !== 'skills') {
     if (id === 'usage') return <ProjectUsage />
     if (id === 'privacy') return <CloudPrivacy />
     if (id === 'workspace') return <CloudWorkspaceSettings />
@@ -346,7 +346,6 @@ function Section({ id, filter }: { id: SettingsCategory; filter: string }) {
         <>
           <p>
             Type <kbd>$</kbd> in the assistant to use a skill.
-            {mobile && ' Manage skills on your desktop.'}
           </p>
           <SkillSettings filter={filter} />
         </>
@@ -356,7 +355,6 @@ function Section({ id, filter }: { id: SettingsCategory; filter: string }) {
         <>
           <p>
             Type <kbd>@</kbd> in the assistant to mention a server.
-            {mobile && ' Manage servers on your desktop.'}
           </p>
           <ServerSettings filter={filter} />
         </>
@@ -378,7 +376,7 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
   const [selected, select] = useState(initial)
   const [query, setQuery] = useState('')
   const results = cloud
-    ? searchCloudSettings(query, provider.models)
+    ? searchCloudSettings(query, provider.models, catalog, window.widixo.guest)
     : searchSettings(query, mobile, catalog, provider.models)
   const current = results.find((item) => item.id === selected) ?? results[0]
   const search = useRef<HTMLInputElement>(null)

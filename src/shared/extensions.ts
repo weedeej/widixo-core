@@ -1,3 +1,6 @@
+// Single-file Markdown limit shared by the import form and both skill stores.
+export const skillBytes = 64 * 1024
+
 export interface SkillItem {
   id: string
   name: string
@@ -35,6 +38,7 @@ export interface ServerHeader {
   value: string
 }
 export interface ServerDetails extends ServerItem, ServerConfig {
+  reviewId?: string
   hasToken: boolean
   hasOAuth: boolean
   headerCount: number

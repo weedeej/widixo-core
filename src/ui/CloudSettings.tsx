@@ -198,6 +198,22 @@ function Authentication({
 }
 
 export function CloudProviderSettings() {
+  return window.widixo.guest ? <GuestAccount /> : <ProviderForm />
+}
+
+function GuestAccount() {
+  const { run, progress } = useEditor()
+  return (
+    <div className="info-row cloud-account">
+      <strong>Guest</strong>
+      <button className="btn" disabled={!!progress} onClick={() => run('cloud_sign_in')}>
+        Sign in
+      </button>
+    </div>
+  )
+}
+
+function ProviderForm() {
   const { provider, progress } = useEditor()
   const [info, setInfo] = useState<CloudConnection>()
   const [presetRevision, resetPreset] = useState(0)
@@ -426,6 +442,8 @@ export function CloudProviderSettings() {
 }
 
 export function CloudPrivacy() {
+  if (window.widixo.guest)
+    return <p>Guest projects and media stay in this browser. Clearing site data removes them.</p>
   return (
     <>
       <h4>Local media and rendering</h4>
@@ -435,8 +453,9 @@ export function CloudPrivacy() {
       </p>
       <h4>What your provider receives</h4>
       <p>
-        Assistant requests can include prompts, recent messages, project and file names, notes, analysis,
-        timeline information and tool results. You choose whether to share sampled frames, including
+        Assistant requests can include prompts, selected skill instructions, recent messages, project and
+        file names, notes, analysis, timeline information and tool results. Delegated work sends
+        additional requests to the same model. You choose whether to share sampled frames, including
         silent video clips, and audio samples. Original files stay in your browser.
       </p>
       <p>Your provider’s pricing and data policies apply to these requests.</p>
@@ -451,12 +470,14 @@ export function CloudPrivacy() {
 }
 
 export function CloudWorkspaceSettings() {
+  const guest = window.widixo.guest
   const { progress } = useEditor()
   const [account, setAccount] = useState<CloudAccount>()
   const [confirming, confirm] = useState(false)
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   useEffect(() => {
+    if (guest) return
     invoke('cloud_account')
       .then(setAccount)
       .catch((e) => report(failure(e)))
@@ -475,16 +496,30 @@ export function CloudWorkspaceSettings() {
   return (
     <>
       <h4>Account</h4>
-      <div className="info-row cloud-account">
-        <span>
-          <strong>{account?.email}</strong>
-          {account && <small>{account.method === 'google' ? 'Google' : 'Email and password'}</small>}
-        </span>
-        <button className="btn" disabled={busy} onClick={() => perform('cloud_logout')}>
-          <LogOut /> Sign out
-        </button>
-      </div>
-      <p>Sign in with the same account to return to your projects and saved provider.</p>
+      {guest ? (
+        <GuestAccount />
+      ) : (
+        <>
+          <div className="info-row cloud-account">
+            <span>
+              <strong>{account?.email}</strong>
+              {account && (
+                <small>
+                  {account.method === 'openai'
+                    ? 'ChatGPT'
+                    : account.method === 'google'
+                      ? 'Google'
+                      : 'Email and password'}
+                </small>
+              )}
+            </span>
+            <button className="btn" disabled={busy} onClick={() => perform('cloud_logout')}>
+              <LogOut /> Sign out
+            </button>
+          </div>
+          <p>Sign in with the same account to return to your projects and saved provider.</p>
+        </>
+      )}
       <h4>Storage limits</h4>
       <p>
         Browser storage depends on available device space. Keep your original files. Clearing site data
@@ -492,8 +527,9 @@ export function CloudWorkspaceSettings() {
       </p>
       <h4>Delete workspace</h4>
       <p>
-        This permanently removes all synced projects, this browser’s local media, conversations and saved
-        provider credentials. Your account stays open with an empty workspace.
+        {guest
+          ? 'This permanently removes guest projects and media from this browser.'
+          : 'This permanently removes all synced projects, this browser’s local media, conversations and saved provider credentials. Your account stays open with an empty workspace.'}
       </p>
       {confirming ? (
         <>

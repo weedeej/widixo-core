@@ -64,10 +64,10 @@ const commands: Suggestion[] = [
     preset:
       'Use Remotion to design motion graphics that fit this edit. Check the rendered frames and timing.',
   },
+  { name: '/skills', detail: 'Manage skills for $ mentions', action: { settings: 'skills' } },
   ...(cloud
     ? []
     : ([
-        { name: '/skills', detail: 'Manage skills for $ mentions', action: { settings: 'skills' } },
         { name: '/mcp', detail: 'Manage MCP servers for @ mentions', action: { settings: 'mcp' } },
       ] satisfies Suggestion[])),
   {
@@ -230,7 +230,7 @@ export function ComposerMenu({
       <header>
         <strong>{heading[symbol]}</strong>
         <span className="spacer" />
-        {cloud || symbol === '/' ? (
+        {symbol === '/' || (cloud && symbol === '@') ? (
           !mobile && <small>↑ ↓ &nbsp; Tab to insert</small>
         ) : (
           <button

@@ -5,7 +5,7 @@ import { matchesSettingsFilter, searchCloudSettings, searchSettings } from './se
 
 test('public editor settings find BYOK controls, data sharing and workspace removal', () => {
   const publicIds = (query: string) => searchCloudSettings(query, ['vision-model-123']).map((c) => c.id)
-  assert.deepEqual(publicIds(''), ['assistant', 'usage', 'privacy', 'workspace', 'appearance'])
+  assert.deepEqual(publicIds(''), ['assistant', 'usage', 'privacy', 'skills', 'workspace', 'appearance'])
   assert.deepEqual(publicIds('API key'), ['assistant'])
   assert.deepEqual(publicIds('OpenRouter'), ['assistant'])
   assert.deepEqual(publicIds('custom headers'), ['assistant'])
@@ -15,8 +15,10 @@ test('public editor settings find BYOK controls, data sharing and workspace remo
   assert.deepEqual(publicIds('sampled frames'), ['assistant', 'privacy'])
   assert.deepEqual(publicIds('audio samples'), ['assistant', 'privacy'])
   assert.deepEqual(publicIds('delete projects'), ['workspace'])
-  for (const term of ['Codex', 'MCP', 'Desktop', 'skills', 'Python'])
-    assert.deepEqual(publicIds(term), [])
+  assert.deepEqual(publicIds('skills import'), ['skills'])
+  assert.equal(searchCloudSettings('local workspace', [], catalog, true)[0].name, 'Local workspace')
+  assert.equal(searchCloudSettings('skills montage', [], catalog)[0].filter, 'montage')
+  for (const term of ['Codex', 'MCP', 'Desktop', 'Python']) assert.deepEqual(publicIds(term), [])
 })
 
 const catalog: ExtensionCatalog = {
@@ -69,7 +71,10 @@ test('appearance is searchable on desktop, web and companion', () => {
   for (const query of ['appearance', 'light mode', 'dark theme', 'colour scheme']) {
     assert.deepEqual(ids(query), ['appearance'])
     assert.deepEqual(ids(query, true), ['appearance'])
-    assert.deepEqual(searchCloudSettings(query).map((item) => item.id), ['appearance'])
+    assert.deepEqual(
+      searchCloudSettings(query).map((item) => item.id),
+      ['appearance'],
+    )
   }
 })
 
@@ -103,6 +108,8 @@ test('settings search reflects controls available on the current device', () => 
   assert.deepEqual(ids('audio samples', true), [])
   assert.deepEqual(ids('import skills'), ['skills'])
   assert.deepEqual(ids('stdio permissions'), ['mcp'])
+  assert.deepEqual(ids('import skills', true), ['skills'])
+  assert.deepEqual(ids('stdio permissions', true), ['mcp'])
   assert.equal(searchSettings('android', true)[0].name, 'Desktop host')
   for (const query of [
     'android',

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BriefDialog } from './BriefDialog'
 import { HostApprovalDialog } from './HostAccess'
+import { DesktopAccount } from './DesktopAccount'
 import { Brand, Wordmark } from './Brand'
 import { timelineFor, type EditorView, type TimelineTab } from '../shared/bridge'
 import { driver } from 'driver.js'
@@ -42,7 +43,7 @@ import './theme-light.css'
 
 initializeTheme()
 
-function Header() {
+function Header({ onAccountOpen }: { onAccountOpen: (open: boolean) => void }) {
   const { project, open, run, canRedo, canUndo, progress, timelineTab } = useEditor()
   return (
     <header className="titlebar">
@@ -58,14 +59,20 @@ function Header() {
         <button
           className="saved"
           onClick={() => open({ settings: 'workspace' })}
-          title="Account, storage and sign out"
+          title={window.widixo.guest ? 'Local workspace' : 'Account, storage and sign out'}
         >
-          <Cloud size={14} /> Synced projects
+          {window.widixo.guest ? (
+            <>
+              <Check size={14} /> Guest
+            </>
+          ) : (
+            <>
+              <Cloud size={14} /> Synced projects
+            </>
+          )}
         </button>
       ) : (
-        <span className="saved">
-          <Check size={13} /> Saved
-        </span>
+        <DesktopAccount onOpen={onAccountOpen} />
       )}
       <div className="spacer" />
       {!cloud && <UpdateNotice />}
@@ -136,6 +143,7 @@ function App() {
   const [partial, setPartial] = useState('')
   const [toast, setToast] = useState('')
   const [dialog, open] = useState<Dialog>()
+  const [accountOpen, setAccountOpen] = useState(!mobile && !cloud)
   const [chosen, choose] = useState<TimelineTab>('timeline')
   const [revealedPreview, revealPreview] = useState<string>()
   const [projectTime, setProjectTime] = useState(0)
@@ -232,9 +240,11 @@ function App() {
           element: '#projects',
           popover: {
             title: 'Welcome to Widixo',
-            description: cloud
-              ? 'Create or switch projects here. Sign in with the same account to return to your workspace.'
-              : 'Explore this editable sample, or start a blank project here. Changes save on this computer.',
+            description: window.widixo.guest
+              ? 'Create or switch projects here. Guest projects stay in this browser.'
+              : cloud
+                ? 'Create or switch projects here. Sign in with the same account to return to your workspace.'
+                : 'Explore this editable sample, or start a blank project here. Changes save on this computer.',
           },
         },
         {
@@ -278,6 +288,9 @@ function App() {
   useEffect(() => {
     const off = window.widixo.listen((event) => {
       switch (event.type) {
+        case 'extensions_changed':
+          window.dispatchEvent(new Event('extensions-changed'))
+          break
         case 'view':
           showView(event.value)
           break
@@ -302,11 +315,11 @@ function App() {
     return off
   }, [])
   useEffect(() => {
-    if (!mobile && state && !state.settings.tourDone && !didTour.current) {
+    if (!mobile && !accountOpen && state && !state.settings.tourDone && !didTour.current) {
       const timer = setTimeout(tour, 850)
       return () => clearTimeout(timer)
     }
-  }, [state?.settings.tourDone])
+  }, [state?.settings.tourDone, accountOpen])
   useEffect(() => {
     if (mobile) open(undefined)
     setMediaSelection([])
@@ -515,7 +528,7 @@ function App() {
           <PhoneEditor key={state.project.id} brief={brief} revealedPreview={revealedPreview} />
         ) : (
           <>
-            <Header />
+            <Header onAccountOpen={setAccountOpen} />
             <main>
               <div className="workspace" key={state.project.id}>
                 <Library />
@@ -534,7 +547,7 @@ function App() {
         ) : (
           status
         )}
-        {!cloud && !mobile && <HostApprovalDialog />}
+        {(cloud || !mobile) && <HostApprovalDialog />}
         {drop && (
           <div className="drop-overlay">{cloud ? 'Drop to import locally' : 'Drop to import'}</div>
         )}

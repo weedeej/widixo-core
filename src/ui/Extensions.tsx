@@ -21,6 +21,9 @@ import type {
   SkillItem,
 } from '../shared/extensions'
 import { mention } from '../shared/composer'
+import { skillBytes } from '../shared/extensions'
+import { readSkillMarkdown } from '../shared/skill-markdown'
+import { cloud } from './cloud-mode'
 import { chatError, chatText } from './chatText'
 import { McpHeaders, readHeaders } from './McpHeaders'
 import { invoke, mobile } from './editor'
@@ -125,7 +128,7 @@ function Row({
       {meta && <small>{meta}</small>}
     </span>
   )
-  if (mobile || !open) return <div className="ext-row">{content}</div>
+  if (!open) return <div className="ext-row">{content}</div>
   const label = (item.enabled ? 'Disable ' : 'Enable ') + item.name
   return (
     <div className="ext-row">
@@ -222,7 +225,7 @@ function NameFields({ skill }: { skill?: Skill }) {
 
 async function loadSkills() {
   const catalog: ExtensionCatalog = await invoke('extensions')
-  return catalog.skills.filter((item) => !mobile || item.enabled)
+  return catalog.skills
 }
 
 function SkillCategory({ items, item }: { items?: SkillItem[]; item?: SkillItem }) {
@@ -248,6 +251,7 @@ function SkillCategory({ items, item }: { items?: SkillItem[]; item?: SkillItem 
 
 export function SkillSettings({ filter = '' }: Props) {
   const { items, busy, error, run, clear } = useLibrary(loadSkills)
+  const picker = useRef<HTMLInputElement>(null)
   const [view, show] = useState<{ skill: Skill; item?: SkillItem }>()
   const [installing, setInstalling] = useState(false)
   const [summary, setSummary] = useState('')
@@ -383,7 +387,10 @@ export function SkillSettings({ filter = '' }: Props) {
             label="Remove skill"
             danger
             warning={
-              'Remove ' + mentionLabel(item) + ' from this desktop? This deletes its saved instructions.'
+              'Remove ' +
+              mentionLabel(item) +
+              (cloud ? ' from this browser?' : ' from this desktop?') +
+              ' This deletes its saved instructions.'
             }
             onConfirm={() =>
               run(async () => {
@@ -406,45 +413,62 @@ export function SkillSettings({ filter = '' }: Props) {
   const chosen = groups.has(category) ? category : ''
   return (
     <Panel busy={busy} error={error}>
-      {!mobile && (
-        <>
-          <div className="actions wrap">
-            <button
-              className="primary"
-              onClick={() => {
-                clear()
-                show({ skill: { name: '', description: '', content: '' } })
-              }}
-            >
-              <Plus /> New skill
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                clear()
-                setInstalling(true)
-              }}
-            >
-              <Terminal /> Install package
-            </button>
-            <button
-              className="btn"
-              onClick={() =>
-                run(async () => {
+      <div className="actions wrap">
+        <button
+          className="primary"
+          onClick={() => {
+            clear()
+            show({ skill: { name: '', description: '', content: '' } })
+          }}
+        >
+          <Plus /> New skill
+        </button>
+        {!cloud && (
+          <button
+            className="btn"
+            onClick={() => {
+              clear()
+              setInstalling(true)
+            }}
+          >
+            <Terminal /> Install package
+          </button>
+        )}
+        {(cloud || mobile) && (
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            accept=".md,text/markdown"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file)
+                void run(async () => {
+                  if (file.size > skillBytes) throw new Error('Choose a Markdown file up to 64 KiB.')
+                  show({ skill: readSkillMarkdown(file.name, await file.text()) })
+                })
+            }}
+          />
+        )}
+        <button
+          className="btn"
+          onClick={() =>
+            cloud || mobile
+              ? picker.current?.click()
+              : run(async () => {
                   const item: SkillItem | undefined = await change('skill_import', {})
                   if (item) show({ item, skill: await invoke('skill_inspect', { id: item.id }) })
                 })
-              }
-            >
-              <FileUp /> Import Markdown
-            </button>
-          </div>
-          <p>
-            Import a trusted SKILL.md or Markdown file up to 64 KiB. Widixo copies only the selected file
-            and shares its instructions when you use the skill.
-          </p>
-        </>
-      )}
+          }
+        >
+          <FileUp /> Import Markdown
+        </button>
+      </div>
+      <p>
+        Import a trusted SKILL.md or Markdown file up to 64 KiB. Widixo copies only the selected file and
+        shares its instructions when you use the skill.
+      </p>
       {summary && <p role="status">{summary}</p>}
       {groups.size > 1 && (
         <label className="skill-filter">
@@ -580,15 +604,19 @@ function ServerForm({
               Bearer token (optional)
               <input name="token" type="password" autoComplete="new-password" />
               <small>
-                Leave blank to detect OAuth automatically. If sign-in is required, finish in your
-                browser. Credentials are encrypted on this desktop.
+                Leave blank to detect OAuth automatically. Finish sign-in on the desktop, where
+                credentials are encrypted.
               </small>
             </label>
             <McpHeaders />
           </>
         )}
       </div>
-      <p>Connecting lists the available tools. The server stays off until you approve tools.</p>
+      <p>
+        {mobile
+          ? 'Approve the connection on the desktop, then choose which tools to enable.'
+          : 'Connecting lists the available tools. The server stays off until you approve tools.'}
+      </p>
       <button className="primary">
         {local ? <Terminal /> : <Globe />}
         {busy ? 'Connecting…' : local ? 'Start and list tools' : 'Connect and list tools'}
@@ -669,10 +697,8 @@ function ToolChoices({ server, save }: { server: ServerDetails; save: (allowed: 
   )
 }
 
-async function loadServers(): Promise<(ServerItem | ServerDetails)[]> {
-  if (!mobile) return invoke('server_list')
-  const catalog: ExtensionCatalog = await invoke('extensions')
-  return catalog.servers.filter((item) => item.enabled)
+async function loadServers(): Promise<ServerDetails[]> {
+  return invoke('server_list')
 }
 
 export function ServerSettings({ filter = '' }: Props) {
@@ -680,6 +706,13 @@ export function ServerSettings({ filter = '' }: Props) {
   const [view, show] = useState<ServerDetails | 'add'>()
   const [revision, reset] = useState(0)
   const [editingHeaders, editHeaders] = useState(false)
+  useEffect(() => {
+    if (!items) return
+    show((current) => {
+      if (!current || current === 'add') return current
+      return items.find((item) => item.id === current.id)
+    })
+  }, [items])
   function back() {
     clear()
     editHeaders(false)
@@ -716,7 +749,9 @@ export function ServerSettings({ filter = '' }: Props) {
         </h4>
         <p>
           {local
-            ? 'Local program · ' + view.command
+            ? mobile
+              ? 'Desktop program'
+              : 'Local program · ' + view.command
             : view.url +
               (view.hasToken
                 ? ' · Bearer token'
@@ -765,10 +800,11 @@ export function ServerSettings({ filter = '' }: Props) {
         {!editingHeaders &&
           (view.tools.length ? (
             <ToolChoices
+              key={view.reviewId}
               server={view}
               save={(allowed) =>
                 run(async () => {
-                  await change('server_allow', { id, allowed })
+                  await change('server_allow', { id, allowed, reviewId: view.reviewId })
                   back()
                 })
               }
@@ -814,25 +850,22 @@ export function ServerSettings({ filter = '' }: Props) {
   const visible = items?.filter((item) => matchesSettingsFilter(filter, item))
   return (
     <Panel busy={busy} error={error}>
-      {!mobile && (
-        <button
-          className="primary"
-          onClick={() => {
-            clear()
-            show('add')
-          }}
-        >
-          <Plus /> Add server
-        </button>
-      )}
+      <button
+        className="primary"
+        onClick={() => {
+          clear()
+          editHeaders(false)
+          show('add')
+        }}
+      >
+        <Plus /> Add server
+      </button>
       <p>Servers stay idle until you mention one. Only approved tools are available for that request.</p>
       {!visible && !error && <p role="status">Loading servers…</p>}
       {visible?.length === 0 && (
         <div className="ext-empty">
           <Plug size={22} />
-          <strong>
-            {filter ? 'No matching servers' : mobile ? 'No enabled servers' : 'No servers added'}
-          </strong>
+          <strong>{filter ? 'No matching servers' : 'No servers added'}</strong>
           <p>
             Connect tools from a service or a trusted local program on your desktop. Skills work
             independently.
@@ -840,7 +873,6 @@ export function ServerSettings({ filter = '' }: Props) {
         </div>
       )}
       {visible?.map((item) => {
-        if (mobile || !('tools' in item)) return <Row key={item.id} item={item} />
         const meta =
           (item.transport === 'stdio' ? 'Local program' : 'Streamable HTTP') +
           ' · ' +
