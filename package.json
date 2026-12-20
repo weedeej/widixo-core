@@ -1,6 +1,6 @@
 {
   "name": "@widixo/core",
-  "version": "0.10.9",
+  "version": "0.10.10",
   "description": "Shared timeline, creative direction, audio synthesis, scene layout and editor UI for Widixo",
   "private": true,
   "license": "MIT",

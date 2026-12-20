@@ -2,7 +2,7 @@
 
 Edit the shared TypeScript engine, React editor, platform contracts and original brand assets here. This is the MIT-licensed package. Keep private configuration, credentials, project media and application-specific services out of the package.
 
-The timeline is the source of truth for non-destructive edits. Use validated commands and structured analysis tools for precise timing, sampling and verification. The assistant makes creative decisions from reviewed source context. Reusable templates carry creative decisions without project-specific facts, filenames or observations.
+The timeline is the source of truth for non-destructive edits. Use validated commands and structured analysis tools for precise timing, sampling and verification. The assistant makes creative decisions from reviewed source context. Reusable templates may include source names, links, identifiers and timecodes. Keep project notes and observations separate.
 
 The applications install a copy of this package. After a core change, refresh the affected consumer before checking its behavior. Work in source files and keep build output out of Git.
 

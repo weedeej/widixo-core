@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import type { Timeline, Project } from './model'
 
-// Only these editable, generalized principles cross project boundaries. In
-// particular, scene decisions and the evidence behind them are project data.
+// Guidance can reference sources. The underlying media and shot evidence stay in the project.
 const rule = z.string().trim().min(1).max(500)
 export const directionSchema = z.strictObject({
   story: rule,
@@ -111,24 +110,11 @@ export function assertReusable(project: Project, values: string[]) {
   }
   if (
     project.media.some(
-      (m) =>
-        copied(m.id, 5) ||
-        copied(m.path, 5) ||
-        copied(m.name, 5) ||
-        copied(m.context) ||
-        m.transcript?.some((line) => copied(line.text, 20)),
+      (m) => copied(m.context) || m.transcript?.some((line) => copied(line.text, 20)),
     ) ||
     project.timeline.clips.some((clip) => copied(clip.decision?.reason, 20) || copied(clip.text, 20))
   )
     throw new Error(
-      'Remove source names, links, identifiers and copied project details from reusable guidance.',
+      'Remove copied project notes, dialogue, shot reasons and titles from reusable guidance.',
     )
-  for (const text of values) {
-    if (
-      /(?:[a-z]:[\\/]|file:\/\/|https?:\/\/|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b[\w.-]+\.(?:mov|mp4|jpg|jpeg|png|webp|wav|mp3)\b)/i.test(
-        text.replace(/\b(?:9:16|10:16|2:39|4:5|16:10|16:9|21:9)\b/g, ''),
-      )
-    )
-      throw new Error('Remove source names, links, identifiers and timecodes from reusable guidance.')
-  }
 }

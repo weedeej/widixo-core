@@ -16,7 +16,7 @@ import type { Store } from './store'
 export const productionTools = {
   draft_storyboard: {
     description:
-      'Start a separate rough cut after survey and record_context. Supply story (this project’s narrative), roles and reasons connecting the chosen source ranges. Use a creative template or generalized direction. Optional endOn snaps within 250 ms.',
+      'Start a separate rough cut after survey and record_context. Supply story (this project’s narrative), roles and reasons connecting the chosen source ranges. Use a creative template or creative direction. Optional endOn snaps within 250 ms.',
     schema: planSchema,
   },
   open_storyboard: {
@@ -31,7 +31,7 @@ export const productionTools = {
   },
   set_direction: {
     description:
-      'Record or update general creative principles without project details, names or timing. These stay local until the user saves a creative template.',
+      'Record or update creative principles. Source names, links, identifiers and timecodes are allowed. These stay local until the user saves a creative template.',
     schema: directionSchema.partial(),
   },
   explain_scene: {

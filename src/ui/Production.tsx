@@ -111,8 +111,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
           {!t && !project.timeline.direction
             ? 'These suggestions use measurable patterns in the cut. Add the story choices you want to keep. '
             : ''}
-          Only these rules and the name are shared across projects. Remove names, quotes and project
-          details.
+          Only these rules and the name are shared across projects.
         </p>
         {!t && !!project.timeline.clips.length && (
           <div className="actions wrap">
