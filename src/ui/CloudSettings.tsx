@@ -351,7 +351,8 @@ function ProviderForm() {
     <>
       <p>
         Choose a preset or enter a public HTTPS base URL. Load models from <code>/models</code> or enter
-        an ID. Choose a model that supports tool calls at <code>/chat/completions</code>.
+        an ID. Choose a model that supports tool calls. Widixo tries <code>/responses</code> first and
+        falls back to <code>/chat/completions</code> if unavailable.
       </p>
       <form ref={form} method="post" className="cloud-provider" onSubmit={connect} autoComplete="off">
         <fieldset disabled={locked}>
