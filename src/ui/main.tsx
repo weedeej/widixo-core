@@ -30,6 +30,7 @@ import { Library } from './Library'
 import { Monitor } from './Monitor'
 import { TimelineEditor } from './Timeline'
 import { Sidebar } from './Sidebar'
+import { requestNotifications, showStatus } from './notifications'
 import { progressLabel } from './chatActivity'
 import { Dialogs } from './Dialogs'
 import { PhoneEditor } from './PhoneEditor'
@@ -191,6 +192,7 @@ function App() {
   }
   async function run(tool: string, args?: Record<string, unknown>) {
     try {
+      if (tool === 'assist' || tool === 'suggest_direction') requestNotifications()
       const result = await invoke(tool, args)
       if (tool === 'insert_clip' || tool === 'append_clips') switchTimeline('timeline')
       return result === undefined ? true : result
@@ -288,6 +290,9 @@ function App() {
   useEffect(() => {
     const off = window.widixo.listen((event) => {
       switch (event.type) {
+        case 'assistant_status':
+          void showStatus(event.value)
+          break
         case 'extensions_changed':
           window.dispatchEvent(new Event('extensions-changed'))
           break

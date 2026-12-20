@@ -131,7 +131,7 @@ export async function phoneBridge(request = native): Promise<Desktop> {
     listen: (callback) => {
       listeners.add(callback)
       // A navigation request only applies to an editor that was connected when it arrived.
-      for (const event of initial.events) if (event.type !== 'view') callback(event)
+      for (const event of initial.events) if (event.type !== 'view' && event.type !== 'assistant_status') callback(event)
       void poll()
       return () => {
         listeners.delete(callback)

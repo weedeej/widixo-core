@@ -52,7 +52,7 @@ export const editorTools: ToolCatalog = {
   search_templates: tool('Find creative templates by name.', { query: name }),
   inspect_template: tool('Read the creative rules of a saved template.', { templateId: id }),
   save_template: tool(
-    'Save the current cut’s reusable creative decisions as a new template when requested. Supply only the name. Source names, links, identifiers and timecodes are allowed.',
+    'Save the current cut’s reusable creative decisions as a new template when requested. Supply only the name.',
     { name },
   ),
   rename_project: tool('Rename the current project on user request.', { name }),

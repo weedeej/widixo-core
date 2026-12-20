@@ -163,7 +163,14 @@ export interface DesktopAccountState {
   error?: string
   expired?: boolean
 }
+export interface AssistantStatus {
+  id: string
+  project: string
+  status: 'Working' | 'Input' | 'Done'
+}
+
 export type Event =
+  | { type: 'assistant_status'; value: AssistantStatus | null }
   | { type: 'desktop_account'; value: DesktopAccountState }
   | { type: 'extensions_changed'; value: null }
   | { type: 'host_approval'; value: HostApproval | null }

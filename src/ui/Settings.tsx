@@ -22,6 +22,7 @@ import type { Tokens } from '../shared/bridge'
 import { mobile, useEditor } from './editor'
 import { AppearanceSettings } from './Appearance'
 import { CompanionSettings } from './CompanionSettings'
+import { canRequestNotifications, requestNotifications } from './notifications'
 import { BrowserInstall } from './browser-install'
 import { WorkshopSettings } from './WorkshopSettings'
 import { Updates } from './Updates'
@@ -239,6 +240,11 @@ function Devices() {
           Disconnect
         </button>
       </div>
+      {canRequestNotifications() && (
+        <button className="btn" onClick={requestNotifications}>
+          Enable notifications
+        </button>
+      )}
       <BrowserInstall />
     </>
   ) : (

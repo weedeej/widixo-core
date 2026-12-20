@@ -31,7 +31,7 @@ export const productionTools = {
   },
   set_direction: {
     description:
-      'Record or update creative principles. Source names, links, identifiers and timecodes are allowed. These stay local until the user saves a creative template.',
+      'Record or update creative principles. These stay local until the user saves a creative template.',
     schema: directionSchema.partial(),
   },
   explain_scene: {
