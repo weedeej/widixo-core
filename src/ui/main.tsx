@@ -34,7 +34,7 @@ import { progressLabel } from './chatActivity'
 import { Dialogs } from './Dialogs'
 import { PhoneEditor } from './PhoneEditor'
 import { UpdateNotice } from './Updates'
-import { cloud } from './cloud-mode'
+import { cloud, localDesktop } from './cloud-mode'
 import { ThemeToggle } from './Appearance'
 import { initializeTheme } from './theme'
 import './style.css'
@@ -64,7 +64,7 @@ function Header({ onAccountOpen }: { onAccountOpen: (open: boolean) => void }) {
           <Cloud size={14} /> Synced projects
         </button>
       ) : (
-        <DesktopAccount onOpen={onAccountOpen} />
+        !localDesktop && <DesktopAccount onOpen={onAccountOpen} />
       )}
       <div className="spacer" />
       {!cloud && <UpdateNotice />}
@@ -135,7 +135,7 @@ function App() {
   const [partial, setPartial] = useState('')
   const [toast, setToast] = useState('')
   const [dialog, open] = useState<Dialog>()
-  const [accountOpen, setAccountOpen] = useState(!mobile && !cloud)
+  const [accountOpen, setAccountOpen] = useState(!mobile && !cloud && !localDesktop)
   const [chosen, choose] = useState<TimelineTab>('timeline')
   const [revealedPreview, revealPreview] = useState<string>()
   const [projectTime, setProjectTime] = useState(0)

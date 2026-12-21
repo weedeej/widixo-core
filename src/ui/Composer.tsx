@@ -18,7 +18,7 @@ import { ComposerModelButton } from './ModelWarning'
 import { chatText } from './chatText'
 import { commandsFor, ComposerMenu, useSuggestions, type Suggestion } from './ComposerMenu'
 import { useCatalog } from './useCatalog'
-import { cloud } from './cloud-mode'
+import { cloud, localDesktop } from './cloud-mode'
 import './composer.css'
 
 export const emptyDraft = { prompt: '', selected: [] as Reference[] }
@@ -32,7 +32,7 @@ function CommandButton({
   start: (symbol: Trigger['symbol']) => void
 }) {
   const { provider } = useEditor()
-  const api = cloud || !!provider.apiId
+  const api = cloud || (!localDesktop && !!provider.apiId)
   const triggers = [
     ['/', 'Commands'],
     ['$', 'Mention a skill'],
@@ -127,7 +127,7 @@ export function Composer({
 }) {
   const { project, clip, run, progress, provider, open, notify, mediaSelection, setMediaSelection } =
     useEditor()
-  const api = cloud || !!provider.apiId
+  const api = cloud || (!localDesktop && !!provider.apiId)
   const modelLabel = api ? 'Connect provider' : 'Model, reasoning and speed'
   const steering = !!progress?.steerId
   const names = useMemo(() => new Map(project.media.map((m) => [m.id, m.name])), [project.media])
@@ -361,7 +361,7 @@ export function Composer({
             disabled={pending || !!progress}
             onClick={() =>
               open(
-                !cloud && provider.accountProviders && !provider.connected
+                !cloud && !localDesktop && provider.accountProviders && !provider.connected
                   ? { settings: 'assistant' }
                   : 'composer-model',
               )

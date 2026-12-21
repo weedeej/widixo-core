@@ -1,4 +1,5 @@
 import type { ExtensionCatalog } from '../shared/extensions'
+import { localDesktop } from './cloud-mode'
 
 const appearance = {
   id: 'appearance',
@@ -11,9 +12,9 @@ const categories = [
   {
     id: 'assistant',
     group: 'Assistant',
-    name: 'Model & account',
+    name: localDesktop ? 'Codex CLI' : 'Model & account',
     keywords:
-      'codex cli inference provider OpenAI OpenRouter custom endpoint api key link unlink sign in login refresh reasoning effort speed tier fast standard priority',
+      'codex cli model inference provider OpenAI link unlink sign in login refresh reasoning effort speed tier fast standard priority',
   },
   {
     id: 'usage',
@@ -167,7 +168,10 @@ export function searchSettings(
     if (mobile && id === 'devices') name = 'Desktop host'
     if (mobile && id === 'processing') name = 'Desktop processing'
     if (!mobile && id === 'processing') keywords += ' agent exports folder youtube downloader yt-dlp'
-    if (!mobile && id === 'assistant') keywords += ' allow video analysis audio original file uploads'
+    if (id === 'assistant' && !localDesktop) {
+      keywords += ' OpenRouter custom endpoint api key'
+      if (!mobile) keywords += ' allow video analysis audio original file uploads'
+    }
     if (!mobile && id === 'privacy') keywords += ' share audio samples original videos'
     if (id === 'devices')
       keywords += mobile

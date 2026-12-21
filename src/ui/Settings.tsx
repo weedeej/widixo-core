@@ -29,7 +29,7 @@ import { Updates } from './Updates'
 import { InferenceButton } from './Inference'
 import { ServerSettings, SkillSettings } from './Extensions'
 import { searchCloudSettings, searchSettings, type SettingsCategory } from './settings-search'
-import { cloud } from './cloud-mode'
+import { cloud, localDesktop } from './cloud-mode'
 import { CloudProviderSettings, CloudPrivacy, CloudWorkspaceSettings } from './CloudSettings'
 import { useCatalog } from './useCatalog'
 import './settings.css'
@@ -90,7 +90,7 @@ function AssistantSettings() {
   return (
     <>
       <h4>Inference provider</h4>
-      {provider.apiId ? (
+      {!localDesktop && provider.apiId ? (
         <>
           {!mobile && (
             <div className="info-row">
@@ -121,7 +121,7 @@ function AssistantSettings() {
             )}
             {!mobile && !provider.connected && settings.linked && (
               <button className="primary" disabled={waiting} onClick={() => link('login')}>
-                Sign in
+                {localDesktop ? 'Sign in to Codex' : 'Sign in'}
               </button>
             )}
             <button
@@ -148,7 +148,7 @@ function AssistantSettings() {
           )}
         </>
       )}
-      {!mobile && provider.accountProviders && <CloudProviderSettings />}
+      {!mobile && !localDesktop && provider.accountProviders && <CloudProviderSettings />}
       {mobile && provider.apiId && <p>Manage API providers on the paired desktop.</p>}
     </>
   )
@@ -165,7 +165,7 @@ function DataSharing() {
       setSaving(false)
     }
   }
-  if (provider.apiId) return <CloudPrivacy />
+  if (!localDesktop && provider.apiId) return <CloudPrivacy />
   return (
     <>
       <h4>What Codex receives</h4>
