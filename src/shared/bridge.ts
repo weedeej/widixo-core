@@ -93,6 +93,10 @@ export interface WorkshopStatus {
   freeGB: number
 }
 export interface Provider {
+  /** A saved API connection selected on this device. Never contains credentials. */
+  apiId?: string
+  /** The desktop account has granted access to the Web provider vault. */
+  accountProviders?: boolean
   connected: boolean
   label: string
   models: string[]
@@ -185,7 +189,6 @@ export interface RenderResult {
 }
 export interface Desktop {
   cloud?: boolean
-  guest?: boolean
   asset?: (path: string) => string | undefined
   mobile?: boolean
   invoke: (tool: string, args?: Command['args']) => Promise<any>

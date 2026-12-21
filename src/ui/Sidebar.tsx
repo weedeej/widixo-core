@@ -127,7 +127,6 @@ export function Sidebar() {
     // A rejection or disconnect before acknowledgement leaves the text editable.
     setPending((id) => (id === requestId ? undefined : id))
   }
-  const guest = cloud && window.widixo.guest
   const starter = project.timeline.clips.length
     ? [
         [
@@ -179,21 +178,12 @@ export function Sidebar() {
           </button>
         </div>
       )}
-      {panel === 'assistant' && guest ? (
-        <div className="welcome">
-          <div className="assistant-mark">
-            <Sparkles size={24} />
-          </div>
-          <button className="primary" onClick={() => run('cloud_sign_in')}>
-            Sign in to use Assistant
-          </button>
-        </div>
-      ) : panel === 'assistant' ? (
+      {panel === 'assistant' ? (
         <>
           <div className="chat-tools">
             <button onClick={() => open({ settings: 'assistant' })} className="provider">
               <i className={provider.connected ? 'online' : ''} />
-              {cloud ? (
+              {cloud || provider.apiId ? (
                 <span title={provider.connected ? provider.label : 'Use your own API key'}>
                   {provider.connected ? provider.label : 'Connect provider'}
                 </span>

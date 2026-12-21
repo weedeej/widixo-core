@@ -9,7 +9,6 @@ import { driver } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import '@fontsource-variable/inter/index.css'
 import {
-  Check,
   ChevronDown,
   CircleHelp,
   Cloud,
@@ -60,17 +59,9 @@ function Header({ onAccountOpen }: { onAccountOpen: (open: boolean) => void }) {
         <button
           className="saved"
           onClick={() => open({ settings: 'workspace' })}
-          title={window.widixo.guest ? 'Local workspace' : 'Account, storage and sign out'}
+          title="Account, storage and sign out"
         >
-          {window.widixo.guest ? (
-            <>
-              <Check size={14} /> Guest
-            </>
-          ) : (
-            <>
-              <Cloud size={14} /> Synced projects
-            </>
-          )}
+          <Cloud size={14} /> Synced projects
         </button>
       ) : (
         <DesktopAccount onOpen={onAccountOpen} />
@@ -242,11 +233,9 @@ function App() {
           element: '#projects',
           popover: {
             title: 'Welcome to Widixo',
-            description: window.widixo.guest
-              ? 'Create or switch projects here. Guest projects stay in this browser.'
-              : cloud
-                ? 'Create or switch projects here. Sign in with the same account to return to your workspace.'
-                : 'Explore this editable sample, or start a blank project here. Changes save on this computer.',
+            description: cloud
+              ? 'Create or switch projects here. Sign in with the same account to return to your workspace.'
+              : 'Explore this editable sample, or start a blank project here. Changes save on this computer.',
           },
         },
         {

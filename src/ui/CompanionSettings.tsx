@@ -170,7 +170,8 @@ export function CompanionSettings() {
           </div>
           <p>
             Choose a shared, trusted network to connect Android or start the web app. One device at a
-            time can edit your projects, download media and use your linked Codex account.
+            time can edit your projects, download media and use your active AI provider, including paid
+            API calls.
           </p>
         </>
       ) : (
@@ -191,8 +192,8 @@ export function CompanionSettings() {
             >
               <strong style={{ overflowWrap: 'anywhere' }}>{pending.name} wants to connect</strong>
               <p style={{ color: 'var(--text)' }}>
-                Match this code on your device before allowing access to your projects, media and linked
-                Codex account.
+                Match this code on your device before allowing access to your projects, media and active
+                AI provider, including paid API calls.
               </p>
               <div
                 style={{

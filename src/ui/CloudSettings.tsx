@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, KeyRound, LoaderCircle, LogOut, Plus, Trash2, Unplug } from 'lucide-react'
+import { ChevronDown, KeyRound, LoaderCircle, LogOut, Plus, Trash2, Pencil } from 'lucide-react'
 import {
   batchModelMessage,
   defaultAuth,
@@ -7,6 +7,7 @@ import {
   openAI,
   openRouter,
   type CloudConnection,
+  type ProviderDirectory,
 } from '../shared/cloud-provider'
 import type { CloudAccount } from '../shared/cloud-provider'
 import { invoke, useEditor } from './editor'
@@ -84,9 +85,13 @@ function Destination({ info, reset }: { info: CloudConnection; reset: (preset: b
 function Authentication({
   info,
   invalidate,
+  retain,
+  requireCredentials,
 }: {
+  requireCredentials: () => void
   info: Pick<CloudConnection, 'headerNames' | 'authHeader' | 'authPrefix'>
   invalidate: () => void
+  retain: boolean
 }) {
   const [rows, setRows] = useState(() => info.headerNames.map((name, id) => ({ name, id })))
   const next = useRef(rows.length)
@@ -126,6 +131,7 @@ function Authentication({
             Authentication header
             <input
               name="authHeader"
+              onChange={requireCredentials}
               defaultValue={info.authHeader}
               required
               autoCapitalize="none"
@@ -136,6 +142,7 @@ function Authentication({
             Prefix
             <input
               name="authPrefix"
+              onChange={requireCredentials}
               defaultValue={info.authPrefix}
               placeholder="None"
               autoCapitalize="none"
@@ -146,9 +153,7 @@ function Authentication({
         <small>
           For a raw key, use <code>x-api-key</code> and leave Prefix blank.
         </small>
-        {info.headerNames.length > 0 && (
-          <p>Re-enter header values to reconnect, or remove unused rows.</p>
-        )}
+
         {rows.map(({ id, name }, index) => (
           <div key={id} className="cloud-header-row">
             <input
@@ -158,6 +163,10 @@ function Authentication({
               autoCapitalize="none"
               spellCheck={false}
               defaultValue={name}
+              onChange={(event) => {
+                const value = event.currentTarget.value
+                setRows(rows.map((row) => (row.id === id ? { ...row, name: value } : row)))
+              }}
               required
               autoFocus={!name}
             />
@@ -166,8 +175,10 @@ function Authentication({
               aria-label={'Header value ' + (index + 1)}
               type="password"
               autoComplete="off"
-              placeholder="Value"
-              required
+              placeholder={
+                retain && info.headerNames.includes(name.trim()) ? 'Keep saved value' : 'Value'
+              }
+              required={!retain || !info.headerNames.includes(name.trim())}
             />
             <button
               type="button"
@@ -199,43 +210,19 @@ function Authentication({
 }
 
 export function CloudProviderSettings() {
-  return window.widixo.guest ? <GuestAccount /> : <ProviderForm />
-}
-
-function GuestAccount() {
-  const { run, progress } = useEditor()
-  return (
-    <div className="info-row cloud-account">
-      <strong>Guest</strong>
-      <button className="btn" disabled={!!progress} onClick={() => run('cloud_sign_in')}>
-        Sign in
-      </button>
-    </div>
-  )
-}
-
-function ProviderForm() {
   const { provider, progress } = useEditor()
-  const [info, setInfo] = useState<CloudConnection>()
-  const [presetRevision, resetPreset] = useState(0)
-  const [catalogRevision, resetCatalog] = useState(0)
-  const [model, setModel] = useState<string>()
-  const [editing, edit] = useState(false)
-  const [busy, wait] = useState(false)
+  const [directory, setDirectory] = useState<ProviderDirectory>()
+  const [draft, setDraft] = useState<CloudConnection & { id?: string }>()
+  const [removing, remove] = useState<string>()
   const [error, report] = useState('')
-  const [retry, refresh] = useState(0)
-  const form = useRef<HTMLFormElement>(null)
-
-  function invalidate() {
-    resetCatalog((n) => n + 1)
-    report('')
-  }
-
+  const [busy, wait] = useState(false)
+  const [revision, refresh] = useState(0)
+  const locked = busy || !!progress
   useEffect(() => {
     let live = true
     invoke('cloud_status')
-      .then((value: CloudConnection) => {
-        if (live) setInfo(value)
+      .then((info: ProviderDirectory) => {
+        if (live) setDirectory(info)
       })
       .catch((e) => {
         if (live) report(failure(e))
@@ -243,9 +230,27 @@ function ProviderForm() {
     return () => {
       live = false
     }
-  }, [retry, provider.connected, provider.defaultModel, provider.label])
-
-  if (!info)
+  }, [revision, provider.apiId, provider.defaultModel])
+  async function apply(tool: string, id: string) {
+    if (locked) return
+    wait(true)
+    report('')
+    try {
+      await invoke(tool, { id })
+      remove(undefined)
+      refresh((n) => n + 1)
+    } catch (e) {
+      report(failure(e))
+    } finally {
+      wait(false)
+    }
+  }
+  function close() {
+    report('')
+    setDraft(undefined)
+    refresh((n) => n + 1)
+  }
+  if (!directory)
     return error ? (
       <>
         <p role="alert">{error}</p>
@@ -253,7 +258,7 @@ function ProviderForm() {
           className="btn"
           onClick={() => {
             report('')
-            refresh(retry + 1)
+            refresh((n) => n + 1)
           }}
         >
           Retry
@@ -262,91 +267,174 @@ function ProviderForm() {
     ) : (
       <p role="status">Checking your connection…</p>
     )
+  if (directory.restoreError) return <p role="alert">{directory.restoreError}</p>
+  const empty: CloudConnection = {
+    connected: false,
+    providers: directory.providers,
+    baseUrl: directory.providers[0],
+    model: '',
+    vision: false,
+    audio: false,
+    headerNames: [],
+    ...defaultAuth,
+  }
+  if (draft || (window.widixo.cloud && !directory.saved.length)) {
+    return (
+      <ProviderForm key={draft?.id ?? 'new'} info={draft ?? empty} close={close} canCancel={!!draft} />
+    )
+  }
+  return (
+    <>
+      {directory.saved.map((item) => {
+        const active = item.id === directory.selectedId
+        const label = presets.get(item.baseUrl) ?? item.baseUrl
+        const name =
+          directory.saved.filter((other) => other.baseUrl === item.baseUrl && other.model === item.model)
+            .length > 1
+            ? label + ' · ' + item.id.slice(0, 8)
+            : label
+        const shared = [item.vision && 'sampled frames', item.audio && 'audio samples']
+          .filter(Boolean)
+          .join(' and ')
+        return (
+          <div key={item.id} className="provider-item">
+            <div className="info-row cloud-connection">
+              <i className={active ? 'online' : ''} />
+              <span>
+                <strong>{name}</strong>
+                <small>{item.model}</small>
+              </span>
+              {active ? (
+                'Active'
+              ) : (
+                <button className="btn" disabled={locked} onClick={() => apply('cloud_use', item.id)}>
+                  Use
+                </button>
+              )}
+              <button
+                className="icon"
+                title="Edit provider"
+                aria-label={'Edit ' + name}
+                disabled={locked}
+                onClick={() => {
+                  remove(undefined)
+                  setDraft({ ...item, providers: directory.providers, connected: true })
+                }}
+              >
+                <Pencil size={15} />
+              </button>
+              <button
+                className="icon danger"
+                title="Remove provider"
+                aria-label={'Remove ' + name}
+                disabled={locked}
+                onClick={() => remove(item.id)}
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+            {removing === item.id ? (
+              <>
+                <p role="alert">
+                  Remove {name} and its saved credentials from your account on all devices?
+                </p>
+                <div className="actions wrap">
+                  <button className="btn" disabled={busy} onClick={() => remove(undefined)}>
+                    Cancel
+                  </button>
+                  <button
+                    className="btn danger"
+                    disabled={locked}
+                    onClick={() => apply('cloud_disconnect', item.id)}
+                  >
+                    Remove provider
+                  </button>
+                </div>
+              </>
+            ) : (
+              active && (
+                <>
+                  <p>
+                    Your provider receives project context{shared ? ' along with ' + shared : ' only'}.
+                  </p>
+                  <CloudModelButton
+                    mode="default"
+                    disabled={locked}
+                    onSaved={() => refresh((n) => n + 1)}
+                  />
+                </>
+              )
+            )}
+          </div>
+        )
+      })}
+      {error && <p role="alert">{error}</p>}
+      <div className="actions wrap">
+        <button
+          type="button"
+          className="btn"
+          disabled={locked}
+          onClick={() => {
+            remove(undefined)
+            setDraft(empty)
+          }}
+        >
+          <Plus size={15} /> Add provider
+        </button>
+      </div>
+    </>
+  )
+}
 
+function ProviderForm({
+  info,
+  close,
+  canCancel,
+}: {
+  info: CloudConnection & { id?: string }
+  close: () => void
+  canCancel: boolean
+}) {
+  const { progress } = useEditor()
+  const [presetRevision, resetPreset] = useState(0)
+  const [catalogRevision, resetCatalog] = useState(0)
+  const [model, setModel] = useState<string>()
+  const [busy, wait] = useState(false)
+  const [error, report] = useState('')
+  const [newDestination, changeDestination] = useState(false)
+  const retain = !!info.id && !newDestination
+  const form = useRef<HTMLFormElement>(null)
+  const locked = busy || !!progress
+  function invalidate() {
+    resetCatalog((n) => n + 1)
+    report('')
+  }
   async function connect(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (busy || progress) return
+    if (locked) return
     const data = new FormData(e.currentTarget)
     const auth = credentials(data)
     const modelId = String(data.get('model')).trim()
     if (isOpenRouterBatch(auth.baseUrl, modelId)) return report(batchModelMessage)
-    if (!auth.apiKey) return report('Enter an API key for this provider.')
+    if (!auth.apiKey && !retain) return report('Enter an API key for this provider.')
     clearSecrets(e.currentTarget)
     invalidate()
     wait(true)
     try {
-      await invoke('cloud_connect', {
+      await invoke(info.id ? 'cloud_update' : 'cloud_connect', {
+        ...(info.id && { id: info.id }),
         ...auth,
         model: modelId,
         vision: data.has('vision'),
         audio: data.has('audio'),
       })
-      edit(false)
-      refresh((n) => n + 1)
+      close()
     } catch (e) {
       report(failure(e))
     } finally {
       wait(false)
     }
   }
-
-  async function disconnect() {
-    wait(true)
-    report('')
-    try {
-      await invoke('cloud_disconnect')
-      setModel(undefined)
-      refresh((n) => n + 1)
-    } catch (e) {
-      report(failure(e))
-    } finally {
-      wait(false)
-    }
-  }
-
-  const locked = busy || !!progress
-  if (info.connected && !editing) {
-    const shared = [info.vision && 'sampled frames', info.audio && 'audio samples']
-      .filter(Boolean)
-      .join(' and ')
-    return (
-      <>
-        <div className="info-row cloud-connection">
-          <i className="online" />
-          <span>
-            <strong>Default model · {info.model}</strong>
-            <small>{info.baseUrl}</small>
-          </span>
-          Connected
-        </div>
-        <p>Your provider receives project context{shared ? ' along with ' + shared : ' only'}.</p>
-        <p>
-          Widixo saved your encrypted key and headers for your next visit. Disconnect to remove them from
-          your account.
-        </p>
-        <div className="actions wrap">
-          <CloudModelButton mode="default" disabled={locked} onSaved={() => refresh((n) => n + 1)} />
-          <button
-            className="btn"
-            disabled={locked}
-            onClick={() => {
-              report('')
-              setModel(undefined)
-              resetPreset(0)
-              edit(true)
-            }}
-          >
-            Change provider
-          </button>
-          <button className="btn" disabled={locked} onClick={disconnect}>
-            <Unplug /> Disconnect
-          </button>
-        </div>
-        {error && <p role="alert">{error}</p>}
-      </>
-    )
-  }
-
   return (
     <>
       <p>
@@ -356,17 +444,10 @@ function ProviderForm() {
       </p>
       <form ref={form} method="post" className="cloud-provider" onSubmit={connect} autoComplete="off">
         <fieldset disabled={locked}>
-          {!info.connected && info.restoreError && (
-            <>
-              <p role="alert">{info.restoreError}</p>
-              <button type="button" className="btn danger" onClick={disconnect}>
-                <Unplug /> Remove saved credentials
-              </button>
-            </>
-          )}
           <Destination
             info={info}
             reset={(preset) => {
+              changeDestination(true)
               if (form.current) {
                 clearSecrets(form.current)
                 // Sharing choices belong to the provider the user selected.
@@ -383,8 +464,8 @@ function ProviderForm() {
             <input
               name="apiKey"
               type="password"
-              required
-              placeholder="Paste key"
+              required={!retain}
+              placeholder={retain ? 'Keep saved key' : 'Paste key'}
               autoComplete="off"
               spellCheck={false}
               onChange={invalidate}
@@ -394,12 +475,19 @@ function ProviderForm() {
             key={'auth-' + presetRevision}
             info={presetRevision ? { ...defaultAuth, headerNames: [] } : info}
             invalidate={invalidate}
+            retain={retain}
+            requireCredentials={() => changeDestination(true)}
           />
           <ModelPicker
             key={'models-' + catalogRevision}
             label="Default model"
             model={model ?? info.model}
-            loadDraft={(form) => invoke('cloud_models', credentials(new FormData(form)))}
+            loadDraft={(form) => {
+              const auth = credentials(new FormData(form))
+              return retain && !auth.apiKey
+                ? invoke('cloud_active_models', { id: info.id })
+                : invoke('cloud_models', auth)
+            }}
             change={(id) => {
               setModel(id)
               report('')
@@ -415,26 +503,18 @@ function ProviderForm() {
           </label>
           <p>
             Widixo sends your key and headers to this provider. The connection test may use paid tokens.
-            On success, Widixo encrypts the credentials and saves them to your account, replacing any
-            previous connection.
+            Widixo encrypts saved credentials on the server for use across your signed-in devices.
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="actions end">
-            {info.connected && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  report('')
-                  edit(false)
-                }}
-              >
+            {canCancel && (
+              <button type="button" className="btn" onClick={close}>
                 Cancel
               </button>
             )}
             <button className="primary" type="submit">
               {busy ? <LoaderCircle className="spin" /> : <KeyRound />}
-              {busy ? 'Testing…' : 'Test and connect'}
+              {busy ? 'Testing…' : info.id ? 'Test and save' : 'Test and connect'}
             </button>
           </div>
         </fieldset>
@@ -444,13 +524,11 @@ function ProviderForm() {
 }
 
 export function CloudPrivacy() {
-  if (window.widixo.guest)
-    return <p>Guest projects and media stay in this browser. Clearing site data removes them.</p>
   return (
     <>
       <h4>Local media and rendering</h4>
       <p>
-        Your browser stores and renders media locally. Project metadata, edits and chat sync to your
+        Your device stores and renders media locally. Project metadata, edits and chat sync to your
         account. Relink original files on another device.
       </p>
       <h4>What your provider receives</h4>
@@ -458,28 +536,26 @@ export function CloudPrivacy() {
         Assistant requests can include prompts, selected skill instructions, recent messages, project and
         file names, notes, analysis, timeline information and tool results. Delegated work sends
         additional requests to the same model. You choose whether to share sampled frames, including
-        silent video clips, and audio samples. Original files stay in your browser.
+        silent video clips, and audio samples. Original files stay on this device.
       </p>
       <p>Your provider’s pricing and data policies apply to these requests.</p>
       <h4>API key and headers</h4>
       <p>
         Loading models and testing a connection send your key and headers to the provider you choose.
         After a successful test, Widixo encrypts them on the server for future visits. Signing out keeps
-        the connection saved. Choose Disconnect under API provider to remove it.
+        your providers saved. Use Remove provider to delete a connection from your account.
       </p>
     </>
   )
 }
 
 export function CloudWorkspaceSettings() {
-  const guest = window.widixo.guest
   const { progress } = useEditor()
   const [account, setAccount] = useState<CloudAccount>()
   const [confirming, confirm] = useState(false)
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   useEffect(() => {
-    if (guest) return
     invoke('cloud_account')
       .then(setAccount)
       .catch((e) => report(failure(e)))
@@ -498,30 +574,24 @@ export function CloudWorkspaceSettings() {
   return (
     <>
       <h4>Account</h4>
-      {guest ? (
-        <GuestAccount />
-      ) : (
-        <>
-          <div className="info-row cloud-account">
-            <span>
-              <strong>{account?.email}</strong>
-              {account && (
-                <small>
-                  {account.method === 'openai'
-                    ? 'ChatGPT'
-                    : account.method === 'google'
-                      ? 'Google'
-                      : 'Email and password'}
-                </small>
-              )}
-            </span>
-            <button className="btn" disabled={busy} onClick={() => perform('cloud_logout')}>
-              <LogOut /> Sign out
-            </button>
-          </div>
-          <p>Sign in with the same account to return to your projects and saved provider.</p>
-        </>
-      )}
+      <div className="info-row cloud-account">
+        <span>
+          <strong>{account?.email}</strong>
+          {account && (
+            <small>
+              {account.method === 'openai'
+                ? 'ChatGPT'
+                : account.method === 'google'
+                  ? 'Google'
+                  : 'Email and password'}
+            </small>
+          )}
+        </span>
+        <button className="btn" disabled={busy} onClick={() => perform('cloud_logout')}>
+          <LogOut /> Sign out
+        </button>
+      </div>
+      <p>Sign in with the same account to return to your projects and saved providers.</p>
       <h4>Storage limits</h4>
       <p>
         Browser storage depends on available device space. Keep your original files. Clearing site data
@@ -529,9 +599,8 @@ export function CloudWorkspaceSettings() {
       </p>
       <h4>Delete workspace</h4>
       <p>
-        {guest
-          ? 'This permanently removes guest projects and media from this browser.'
-          : 'This permanently removes all synced projects, this browser’s local media, conversations and saved provider credentials. Your account stays open with an empty workspace.'}
+        This permanently removes all synced projects, this browser’s local media, conversations and saved
+        provider credentials. Your account stays open with an empty workspace.
       </p>
       {confirming ? (
         <>

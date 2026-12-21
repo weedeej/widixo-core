@@ -22,11 +22,6 @@ import { cloud } from './cloud-mode'
 import './composer.css'
 
 export const emptyDraft = { prompt: '', selected: [] as Reference[] }
-const triggers = [
-  ['/', 'Commands'],
-  ['$', 'Mention a skill'],
-  ['@', cloud ? 'Mention media or a clip' : 'Mention media, a clip or an MCP server'],
-] as const
 const maxLength = 16000
 
 function CommandButton({
@@ -36,6 +31,13 @@ function CommandButton({
   disabled: boolean
   start: (symbol: Trigger['symbol']) => void
 }) {
+  const { provider } = useEditor()
+  const api = cloud || !!provider.apiId
+  const triggers = [
+    ['/', 'Commands'],
+    ['$', 'Mention a skill'],
+    ['@', api ? 'Mention media or a clip' : 'Mention media, a clip or an MCP server'],
+  ] as const
   const [expanded, expand] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -125,19 +127,24 @@ export function Composer({
 }) {
   const { project, clip, run, progress, provider, open, notify, mediaSelection, setMediaSelection } =
     useEditor()
-  const modelLabel = cloud ? 'Connect provider' : 'Model, reasoning and speed'
+  const api = cloud || !!provider.apiId
+  const modelLabel = api ? 'Connect provider' : 'Model, reasoning and speed'
   const steering = !!progress?.steerId
   const names = useMemo(() => new Map(project.media.map((m) => [m.id, m.name])), [project.media])
   const { prompt, selected } = draft
   const stop = !!progress && (pending || !steering || !prompt.trim())
   const sources = steering ? [] : mediaSelection
   const selectedClip = steering ? undefined : clip
-  const { catalog, status, reload } = useCatalog()
+  const { catalog: available, status, reload } = useCatalog()
+  const catalog = useMemo(
+    () => (api ? { skills: available.skills, servers: [] } : available),
+    [api, available],
+  )
   const options = useMemo(() => referenceOptions(project, catalog), [project, catalog])
   const refs = useMemo(() => draftReferences(prompt, options, selected), [prompt, options, selected])
   const [trigger, setTrigger] = useState<Trigger>()
   const [index, setIndex] = useState(0)
-  const commands = commandsFor(steering)
+  const commands = commandsFor(steering, api)
   const matches = useSuggestions(trigger, options, catalog, commands)
   const active = Math.min(index, Math.max(0, matches.length - 1))
   const caret = useRef<number | null>(null)
@@ -210,7 +217,7 @@ export function Composer({
     if (status !== 'loaded' && hasMentions(prompt)) {
       if (status === 'failed') void reload()
       return notify(
-        cloud
+        api
           ? 'Loading skills. Check the mentions before sending again.'
           : 'Loading skills and MCP servers. Check the mentions before sending again.',
       )
@@ -293,12 +300,12 @@ export function Composer({
         rows={mobile ? 2 : 3}
         enterKeyHint={mobile ? 'enter' : undefined}
         maxLength={maxLength}
-        aria-label={cloud ? 'Message Assistant' : 'Message Codex'}
+        aria-label={api ? 'Message Assistant' : 'Message Codex'}
         aria-autocomplete="list"
         aria-controls={trigger ? 'composer-options' : undefined}
         aria-activedescendant={trigger && matches.length ? 'composer-option-' + active : undefined}
         readOnly={pending}
-        placeholder={steering ? (cloud ? 'Message Assistant…' : 'Message Codex…') : 'Ask for an edit…'}
+        placeholder={steering ? (api ? 'Message Assistant…' : 'Message Codex…') : 'Ask for an edit…'}
         ref={input}
         value={prompt}
         onFocus={reload}
@@ -346,13 +353,19 @@ export function Composer({
       />
       <div className="composer-toolbar">
         <CommandButton disabled={pending} start={start} />
-        {cloud && provider.connected && provider.defaultModel ? (
+        {api && provider.connected && provider.defaultModel ? (
           <CloudModelButton mode="session" disabled={pending || !!progress} />
         ) : (
           <ComposerModelButton
             label={modelLabel}
             disabled={pending || !!progress}
-            onClick={() => open('composer-model')}
+            onClick={() =>
+              open(
+                !cloud && provider.accountProviders && !provider.connected
+                  ? { settings: 'assistant' }
+                  : 'composer-model',
+              )
+            }
           />
         )}
         <div className="spacer" />

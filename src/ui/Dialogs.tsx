@@ -66,7 +66,7 @@ function Body({
     case 'projects':
       return (
         <>
-          {cloud && !window.widixo.guest && (
+          {cloud && (
             <p>
               Edits sync to your account. Original media stays in this browser. Relink it when you switch
               devices.

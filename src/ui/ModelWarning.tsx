@@ -8,7 +8,8 @@ const recommendation = 'For best results, choose an AI model that can analyze au
 
 function useWarning(draft?: string) {
   const { provider, settings } = useEditor()
-  const model = (draft ?? (cloud ? provider.activeModel : settings.model)) || provider.defaultModel
+  const model =
+    (draft ?? (cloud || provider.apiId ? provider.activeModel : settings.model)) || provider.defaultModel
   return !!(provider.connected && model && needsNativeWarning(provider.capabilities?.[model]))
 }
 

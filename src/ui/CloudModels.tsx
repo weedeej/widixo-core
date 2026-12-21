@@ -223,7 +223,7 @@ export function CloudModelButton({ mode, disabled, onSaved }: ModelAction) {
       )}
       {show && (
         <ModelDialog
-          key={provider.label + '/' + provider.defaultModel}
+          key={(provider.apiId ?? provider.label) + '/' + provider.defaultModel}
           mode={mode}
           title={title}
           current={session ? current : provider.defaultModel}

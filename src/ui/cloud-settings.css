@@ -186,7 +186,12 @@
   flex-basis: 140px;
   min-width: 0;
 }
+.provider-item + .provider-item {
+  margin-top: 12px;
+}
 .cloud-connection > span {
+  flex: 1;
+  overflow-wrap: anywhere;
   min-width: 0;
   color: var(--text);
 }

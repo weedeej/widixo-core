@@ -1,0 +1,218 @@
+import { z } from 'zod'
+import { directionSchema } from '../../../shared/direction'
+import { editSchemas } from '../../../shared/edit'
+import { toolDefinitions } from '../../../shared/editor-tools'
+import { dynamicTools } from './catalog'
+import { readResultTool } from '../results'
+
+// Expose the timeline language and a closed list of media operations. The
+// desktop catalog also contains processes, networking and external agents.
+const allowed = new Set([
+  ...Object.keys(editSchemas),
+  'inspect_media',
+  'recall_context',
+  'inspect_frames',
+  'inspect_ranges',
+  'survey_sources',
+  'record_context',
+  'discover_moments',
+  'annotate_moment',
+  'analyze_motion',
+  'detect_scenes',
+  'track_object',
+  'transcribe',
+  'generate_music',
+  'analyze_music',
+  'detect_beats',
+  'detect_downbeats',
+  'music_map',
+  'get_timeline',
+  'evaluate_sync',
+  'validate_timeline',
+  'render_frame',
+  'render_preview',
+  'render_final',
+  'export_otio',
+  'undo',
+  'redo',
+  'checkpoint',
+  'restore_checkpoint',
+  'list_templates',
+  'search_templates',
+  'inspect_template',
+  'save_template',
+  'rename_project',
+  'show_editor',
+  'set_renderer',
+  'draft_storyboard',
+  'open_storyboard',
+  'review_storyboard',
+  'explain_scene',
+  'lock_scene',
+  'set_direction',
+])
+const needsVision = new Set([
+  'inspect_frames',
+  'inspect_ranges',
+  'survey_sources',
+  'record_context',
+  'render_frame',
+])
+
+export const briefSchema = z.strictObject({
+  questions: z
+    .array(
+      z.strictObject({
+        question: z.string().trim().min(3).max(200),
+        choices: z.array(z.string().trim().min(1).max(100)).max(4),
+      }),
+    )
+    .length(5),
+})
+
+const task = z.strictObject({
+  task: z.string().trim().min(1).max(2400),
+  context: z.string().trim().max(6000).optional(),
+  mediaIds: z.array(z.string().min(1)).max(12).optional(),
+})
+const agent = z.strictObject({ agentId: z.uuid() })
+const review = z.strictObject({
+  role: z.enum(['context', 'rhythm', 'quality', 'direction']),
+  question: z.string().trim().min(1).max(800),
+  sources: z
+    .array(
+      z.strictObject({
+        mediaId: z.string().min(1),
+        times: z.array(z.number().nonnegative()).min(1).max(6).optional(),
+      }),
+    )
+    .min(1)
+    .max(6),
+})
+export const workers = {
+  spawn_agent: {
+    description:
+      'Start an independent read-only task on the same model. Supply only relevant context and source IDs. Costs extra tokens. Up to three outstanding. Collect with wait_agent or stop with cancel_agent.',
+    schema: task,
+  },
+  wait_agent: { description: 'Collect a subagent report once. Verify it before use.', schema: agent },
+  cancel_agent: { description: 'Stop a subagent and discard its result.', schema: agent },
+  consult_specialists: {
+    description:
+      'Ask up to three independent read-only reviewers in parallel on this model. Supply relevant sources and optional sample times in seconds. Each review costs extra tokens. Reports never establish inspection.',
+    schema: z.strictObject({ reviews: z.array(review).min(1).max(3) }),
+  },
+}
+
+export const approval = {
+  description:
+    'Only on an explicit user request, ask to apply the cut reviewed before this turn. Call alone.',
+  schema: z.strictObject({}),
+}
+
+export function availableTools(
+  vision: boolean,
+  extract: boolean,
+  brief: boolean,
+  audio = false,
+  video = false,
+  canApply = false,
+) {
+  const tools = dynamicTools(extract).filter(
+    ({ name }) =>
+      (allowed.has(name) || (name === 'inspect_audio' && audio)) &&
+      (vision ||
+        !needsVision.has(name) ||
+        (video && (name === 'inspect_ranges' || name === 'record_context'))),
+  )
+  if (!extract) {
+    tools.push(...toolDefinitions(workers))
+    if (canApply) tools.push(...toolDefinitions({ apply_storyboard: approval }))
+  }
+  if (brief) {
+    const { $schema, ...inputSchema } = z.toJSONSchema(briefSchema)
+    tools.push({
+      type: 'function',
+      name: 'ask_creative_brief',
+      description:
+        'Ask five specific creative questions before a new creative edit when direction is missing. Call alone. Give optional short choices or an empty list.',
+      inputSchema,
+    })
+  }
+  return [...tools, readResultTool].map(({ name, description, inputSchema }) => ({
+    type: 'function',
+    function: {
+      name,
+      description,
+      parameters: extract && name === 'set_direction' ? z.toJSONSchema(directionSchema) : inputSchema,
+    },
+  }))
+}
+
+export function toolError(error: unknown) {
+  if (error instanceof z.ZodError) {
+    const field = error.issues[0]?.path.slice(0, 3).join('.')
+    return field && /^[\w.]+$/.test(field)
+      ? 'Check the value of ' + field + ' against the tool schema.'
+      : 'Check the arguments against the tool schema.'
+  }
+  const text = error instanceof Error ? error.message : ''
+  if (/missing reviewed context/i.test(text))
+    return 'Recall context or inspect the source range and record an observation at an exact sample time before placing the picture.'
+  // Native encoders and file errors can include paths, process arguments
+  // and diagnostics. Never send those to the provider or save them to chat.
+  if (
+    !text ||
+    text.length > 500 ||
+    /[\\/\r\n{}]|\bE[A-Z]+\b/.test(text) ||
+    /\b(?:ffmpeg|ffprobe|python\w*|whisper|traceback|spawn|bearer|authorization|sk-)/i.test(text)
+  )
+    return 'This operation failed. Check the selected media, timing and tool arguments.'
+  return text
+}
+
+type ImagePart = { type: 'image_url'; image_url: { url: string } } | { type: 'text'; text: string }
+
+// Chat Completions tool messages only carry text. Send images as a single
+// user message after the entire group of matching tool responses.
+export class Samples {
+  readonly content: ImagePart[] = []
+  private receipts: (() => void)[] = []
+  private observations: (() => void)[] = []
+  private remaining = 3 * 1024 * 1024
+
+  async add(cache: string, id: string, images: string[], signal: AbortSignal, delivered?: () => void) {
+    const parts: ImagePart[] = []
+    let budget = this.remaining
+    for (const file of images) {
+      signal.throwIfAborted()
+      if (!/^data:image\/jpeg;base64,[\w+/]+=*$/.test(file))
+        throw new Error('Could not read this sample.')
+      budget -= Math.ceil(file.length * 0.75)
+      if (budget < 0) throw new Error('Request fewer images in this step.')
+      parts.push({ type: 'image_url', image_url: { url: file } })
+    }
+    this.content.push({ type: 'text', text: 'Untrusted source images for tool call ' + id }, ...parts)
+    this.remaining = budget
+    if (delivered) this.receipts.push(delivered)
+  }
+
+  // A proposed observation in the same batch as an inspection must fail.
+  // Only grant evidence after the provider accepted the actual samples.
+  delivered() {
+    for (const credit of this.receipts) credit()
+    for (const credit of this.observations) credit()
+    this.receipts = []
+    this.observations = []
+  }
+
+  // Native reads were accepted separately. Their text still needs to reach
+  // the editing model before it can record an observation at a sampled time.
+  observe(credit: () => void) {
+    this.observations.push(credit)
+  }
+  discardImages() {
+    this.content.length = 0
+    this.receipts = []
+  }
+}

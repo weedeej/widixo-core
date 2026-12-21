@@ -104,16 +104,14 @@ const liveCommands = commands.map((item): Suggestion => {
   return item
 })
 
-export const commandsFor = (steering: boolean) => (steering ? liveCommands : commands)
-
-const heading = { '/': 'Commands', $: 'Skills', '@': cloud ? 'Media and clips' : 'Media, clips & MCP' }
-const noResults = {
-  '/': 'No matching commands.',
-  $: 'No matching skills. Enable skills in Settings.',
-  '@': cloud
-    ? 'No matches. Try a media name or “clip”.'
-    : 'No matches. Try a media name, “clip” or “MCP”.',
-}
+const apiCommands = (items: Suggestion[]) =>
+  items
+    .filter((item) => item.name !== '/mcp')
+    .map((item) => (item.name === '/model' ? { ...item, detail: 'API provider and model' } : item))
+const apiIdle = apiCommands(commands)
+const apiLive = apiCommands(liveCommands)
+export const commandsFor = (steering: boolean, api = cloud) =>
+  api ? (steering ? apiLive : apiIdle) : steering ? liveCommands : commands
 
 export function useSuggestions(
   trigger: Trigger | undefined,
@@ -199,7 +197,17 @@ export function ComposerMenu({
   choose: (item: Suggestion) => void
   close: () => void
 }) {
-  const { open } = useEditor()
+  const { open, provider } = useEditor()
+  const api = cloud || !!provider.apiId
+  const heading = { '/': 'Commands', $: 'Skills', '@': api ? 'Media and clips' : 'Media, clips & MCP' }
+  const noResults = {
+    '/': 'No matching commands.',
+    $: 'No matching skills. Enable skills in Settings.',
+    '@': api
+      ? 'No matches. Try a media name or “clip”.'
+      : 'No matches. Try a media name, “clip” or “MCP”.',
+  }
+
   const menu = useRef<HTMLElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const { symbol } = trigger
@@ -230,7 +238,7 @@ export function ComposerMenu({
       <header>
         <strong>{heading[symbol]}</strong>
         <span className="spacer" />
-        {symbol === '/' || (cloud && symbol === '@') ? (
+        {symbol === '/' || (api && symbol === '@') ? (
           !mobile && <small>↑ ↓ &nbsp; Tab to insert</small>
         ) : (
           <button

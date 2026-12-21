@@ -35,7 +35,7 @@ import { useCatalog } from './useCatalog'
 import './settings.css'
 
 function ProjectUsage() {
-  const { usage } = useEditor()
+  const { usage, provider } = useEditor()
   const last = usage.lastTurn
   function row(name: string, read: (u: Tokens) => number, part = false) {
     return (
@@ -67,7 +67,7 @@ function ProjectUsage() {
         </tbody>
       </table>
       <p>
-        {cloud
+        {cloud || provider.apiId
           ? 'Totals include usage reported by your provider across requests in each turn. Cached tokens are part of the input total.'
           : 'Codex counts input across model requests within each turn. Cached tokens are included in input.'}
         {last &&
@@ -80,7 +80,7 @@ function ProjectUsage() {
 }
 
 function AssistantSettings() {
-  const { provider, settings, run } = useEditor()
+  const { provider, settings, run, progress } = useEditor()
   const [waiting, setWaiting] = useState(false)
   async function link(tool: string) {
     setWaiting(true)
@@ -90,48 +90,72 @@ function AssistantSettings() {
   return (
     <>
       <h4>Inference provider</h4>
-      <div className="info-row">
-        <i className={provider.connected ? 'online' : ''} />
-        <strong>Codex CLI</strong>
-        <div className="spacer" />
-        {!mobile && (
-          <button className="btn" disabled={waiting} onClick={() => link('link')}>
-            {settings.linked ? 'Unlink' : 'Link'}
-          </button>
-        )}
-        {!mobile && !provider.connected && settings.linked && (
-          <button className="primary" disabled={waiting} onClick={() => link('login')}>
-            Sign in
-          </button>
-        )}
-        <button
-          title="Refresh status"
-          className="icon"
-          disabled={waiting}
-          onClick={() => link('provider')}
-        >
-          <RotateCcw />
-        </button>
-      </div>
-      <p>{waiting ? 'Connecting…' : provider.label}</p>
-      {mobile ? (
-        <p>Link or manage Codex in Widixo on your desktop.</p>
-      ) : (
-        settings.linked && <p>Unlinking here keeps your CLI session intact.</p>
-      )}
-      {provider.connected && (
+      {provider.apiId ? (
         <>
-          <h4>Model, reasoning and speed</h4>
-          <InferenceButton />
-          <p>These preferences apply to the next request on the desktop and companion.</p>
+          {!mobile && (
+            <div className="info-row">
+              <strong>Codex CLI</strong>
+              <div className="spacer" />
+              <button className="btn" disabled={waiting || !!progress} onClick={() => link('use_codex')}>
+                Use
+              </button>
+            </div>
+          )}
+          {mobile && (
+            <div className="info-row">
+              <i className={provider.connected ? 'online' : ''} />
+              <strong>{provider.label}</strong>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="info-row">
+            <i className={provider.connected ? 'online' : ''} />
+            <strong>Codex CLI</strong>
+            <div className="spacer" />
+            {!mobile && (
+              <button className="btn" disabled={waiting} onClick={() => link('link')}>
+                {settings.linked ? 'Unlink' : 'Link'}
+              </button>
+            )}
+            {!mobile && !provider.connected && settings.linked && (
+              <button className="primary" disabled={waiting} onClick={() => link('login')}>
+                Sign in
+              </button>
+            )}
+            <button
+              title="Refresh status"
+              className="icon"
+              disabled={waiting}
+              onClick={() => link('provider')}
+            >
+              <RotateCcw />
+            </button>
+          </div>
+          <p>{waiting ? 'Connecting…' : provider.label}</p>
+          {mobile ? (
+            <p>Link or manage Codex in Widixo on your desktop.</p>
+          ) : (
+            settings.linked && <p>Unlinking here keeps your CLI session intact.</p>
+          )}
+          {provider.connected && (
+            <>
+              <h4>Model, reasoning and speed</h4>
+              <InferenceButton />
+              <p>These preferences apply to the next request on the desktop and companion.</p>
+            </>
+          )}
         </>
       )}
+      {!mobile && provider.accountProviders && <CloudProviderSettings />}
+      {mobile && provider.apiId && <p>Manage API providers on the paired desktop.</p>}
     </>
   )
 }
 
 function DataSharing() {
-  const { settings, run, progress } = useEditor()
+  const { settings, run, progress, provider } = useEditor()
   const [saving, setSaving] = useState(false)
   async function share(preference: 'shareAudio' | 'shareVideo', enabled: boolean) {
     setSaving(true)
@@ -141,6 +165,7 @@ function DataSharing() {
       setSaving(false)
     }
   }
+  if (provider.apiId) return <CloudPrivacy />
   return (
     <>
       <h4>What Codex receives</h4>
@@ -382,7 +407,7 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
   const [selected, select] = useState(initial)
   const [query, setQuery] = useState('')
   const results = cloud
-    ? searchCloudSettings(query, provider.models, catalog, window.widixo.guest)
+    ? searchCloudSettings(query, provider.models, catalog)
     : searchSettings(query, mobile, catalog, provider.models)
   const current = results.find((item) => item.id === selected) ?? results[0]
   const search = useRef<HTMLInputElement>(null)

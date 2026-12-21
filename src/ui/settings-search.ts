@@ -13,7 +13,7 @@ const categories = [
     group: 'Assistant',
     name: 'Model & account',
     keywords:
-      'codex cli inference provider link unlink sign in login refresh reasoning effort speed tier fast standard priority',
+      'codex cli inference provider OpenAI OpenRouter custom endpoint api key link unlink sign in login refresh reasoning effort speed tier fast standard priority',
   },
   {
     id: 'usage',
@@ -144,15 +144,9 @@ function matchingCategory(
   return [{ id, group, name, filter }]
 }
 
-export function searchCloudSettings(
-  query: string,
-  models: string[] = [],
-  catalog?: ExtensionCatalog,
-  guest = false,
-) {
+export function searchCloudSettings(query: string, models: string[] = [], catalog?: ExtensionCatalog) {
   const terms = words(query)
-  return cloudCategories.flatMap(({ id, group, name: original, keywords }) => {
-    const name = id === 'workspace' && guest ? 'Local workspace' : original
+  return cloudCategories.flatMap(({ id, group, name, keywords }) => {
     return matchingCategory(terms, id, group, name, keywords, models, catalog)
   })
 }

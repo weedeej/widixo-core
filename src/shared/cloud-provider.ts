@@ -32,4 +32,12 @@ export interface CloudConnection {
   headerNames: string[]
 }
 
+export type SavedProvider = Omit<CloudConnection, 'providers' | 'restoreError' | 'connected'> & {
+  id: string
+}
+export interface ProviderDirectory extends CloudConnection {
+  selectedId?: string
+  saved: SavedProvider[]
+}
+
 export type CloudAccount = { id: string; email: string; method?: 'email' | 'google' | 'openai' }

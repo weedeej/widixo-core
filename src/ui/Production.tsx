@@ -121,11 +121,9 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
               onClick={async () => {
                 if (!provider.connected) {
                   notify(
-                    window.widixo.guest
-                      ? 'Sign in to use Assistant.'
-                      : cloud
-                        ? 'Connect an API provider in Settings first.'
-                        : 'Connect Codex in Settings first.',
+                    cloud || provider.apiId
+                      ? 'Connect an API provider in Settings first.'
+                      : 'Connect Codex in Settings first.',
                   )
                   return
                 }
@@ -138,7 +136,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
               <Sparkles />
               {suggesting
                 ? 'Reading the cut…'
-                : cloud
+                : cloud || provider.apiId
                   ? 'Suggest rules with Assistant'
                   : 'Suggest rules with Codex'}
             </button>
@@ -174,8 +172,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
   const canStart = available.some((m) => ids.includes(m.id) && m.kind !== 'audio')
   function start() {
     if (!provider.connected) {
-      if (window.widixo.guest) void run('cloud_sign_in')
-      else open('settings')
+      open({ settings: 'assistant' })
       return
     }
     if (!t) return
@@ -241,7 +238,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
           ? 'Choose at least one available video or photo.'
           : story
             ? 'Review or discard the existing rough cut before starting another.'
-            : (cloud ? 'Assistant' : 'Codex') +
+            : (cloud || provider.apiId ? 'Assistant' : 'Codex') +
               ' will create a separate draft. Your timeline stays in place until you apply it.'}
       </p>
       <div className="actions wrap">
@@ -271,11 +268,9 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
             <WandSparkles />
             {provider.connected
               ? 'Make rough cut'
-              : window.widixo.guest
-                ? 'Sign in'
-                : cloud
-                  ? 'Connect provider'
-                  : 'Connect Codex'}
+              : cloud || provider.apiId
+                ? 'Connect provider'
+                : 'Connect Codex'}
           </button>
         )}
       </div>
@@ -505,7 +500,7 @@ export function Storyboard() {
       <div className="actions end">
         <button className="btn" disabled={busy || !notes.trim()} onClick={revise}>
           <Sparkles />
-          {cloud ? 'Revise with Assistant' : 'Revise with Codex'}
+          {cloud || provider.apiId ? 'Revise with Assistant' : 'Revise with Codex'}
         </button>
       </div>
     </>

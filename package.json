@@ -1,6 +1,6 @@
 {
   "name": "@widixo/core",
-  "version": "0.10.12",
+  "version": "0.10.15",
   "description": "Shared timeline, creative direction, audio synthesis, scene layout and editor UI for Widixo",
   "private": true,
   "license": "MIT",
@@ -17,6 +17,15 @@
     "build": "npm run typecheck"
   },
   "exports": {
+    "./assistant/api/analysis": "./src/main/assistant/api/analysis.ts",
+    "./assistant/api/assistant": "./src/main/assistant/api/assistant.ts",
+    "./assistant/api/assistant-tools": "./src/main/assistant/api/assistant-tools.ts",
+    "./assistant/api/assistant-workers": "./src/main/assistant/api/assistant-workers.ts",
+    "./assistant/api/catalog": "./src/main/assistant/api/catalog.ts",
+    "./assistant/api/chat-context": "./src/main/assistant/api/chat-context.ts",
+    "./assistant/api/media-protocol": "./src/main/assistant/api/media-protocol.ts",
+    "./assistant/api/model-context": "./src/main/assistant/api/model-context.ts",
+    "./assistant/api/session": "./src/main/assistant/api/session.ts",
     ".": "./src/index.ts",
     "./assets/*": "./assets/*",
     "./assistant/brief": "./src/main/assistant/brief.ts",
