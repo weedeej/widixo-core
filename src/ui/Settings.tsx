@@ -298,8 +298,8 @@ function YoutubeDownloader() {
           </>
         ) : (
           <>
-            The first YouTube search or import downloads yt-dlp from its official GitHub release. The
-            desktop checks its SHA-256 before every use.
+            Setup downloads yt-dlp during installation. Portable downloads it as needed. Widixo checks
+            its SHA-256 before each use.
           </>
         )}
       </p>
