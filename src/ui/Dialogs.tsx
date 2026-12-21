@@ -360,6 +360,7 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
   useEffect(() => {
     showModal(ref.current!)
   }, [])
+  const isSettings = dialog === 'settings' || (typeof dialog === 'object' && 'settings' in dialog)
   const title =
     typeof dialog === 'string'
       ? titles[dialog]
@@ -390,7 +391,7 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
       className={
         dialog === 'composer-model'
           ? 'composer-model'
-          : dialog === 'settings' || (typeof dialog === 'object' && 'settings' in dialog)
+          : isSettings
             ? 'settings-dialog'
             : dialog === 'discover' ||
                 dialog === 'story' ||
@@ -403,6 +404,7 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
       <div className="dialog-inner">
         <div className="dialog-title">
           <h2 id="dialog-title">{title}</h2>
+          {isSettings && typeof __WIDIXO_VERSION__ === 'string' && <small>v{__WIDIXO_VERSION__}</small>}
           <button disabled={saving} className="icon" aria-label="Close dialog" onClick={() => open()}>
             <X />
           </button>

@@ -254,6 +254,7 @@ export interface CompanionStatus {
   trusted: { id: string; name: string }[]
   activeId?: string
   startup?: { ip: string; label: string; web?: boolean }
+  webAvailable?: boolean
   web?: { url: string; externalUrl?: string; fingerprint: string; expires: string; persisted: boolean }
   warning?: string
 }

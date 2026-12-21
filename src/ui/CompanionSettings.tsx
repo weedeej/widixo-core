@@ -142,6 +142,7 @@ export function CompanionSettings() {
     if (pending) request.current?.scrollIntoView({ block: 'nearest' })
   }, [pending?.code])
   const address = ip || status?.interfaces[0]?.ip
+  const webAvailable = status?.webAvailable !== false
   return (
     <>
       {!status?.address ? (
@@ -169,9 +170,9 @@ export function CompanionSettings() {
             </button>
           </div>
           <p>
-            Choose a shared, trusted network to connect Android or start the web app. One device at a
-            time can edit your projects, download media and use your active AI provider, including paid
-            API calls.
+            Choose a shared, trusted network to connect Android{webAvailable && ' or start the web app'}.
+            One device at a time can edit your projects, download media and use your active AI provider,
+            including paid API calls.
           </p>
         </>
       ) : (
@@ -248,27 +249,31 @@ export function CompanionSettings() {
             </div>
           ) : (
             <p>
-              {status.web
-                ? 'Use the Android address above or the browser link below.'
-                : 'Enter this address in the Android app or start the web app below.'}{' '}
+              {!webAvailable
+                ? 'Enter this address in the Android app.'
+                : status.web
+                  ? 'Use the Android address above or the browser link below.'
+                  : 'Enter this address in the Android app or start the web app below.'}{' '}
               Keep this panel open to compare codes and approve your device.
             </p>
           )}
-          <div className="info-row web-start">
-            <Globe size={17} color={status.web ? 'var(--mint)' : 'var(--muted)'} />
-            <span>
-              <strong>Web app</strong>
-              <small>Use Widixo in a browser or install it on your device.</small>
-            </span>
-            <button
-              className="btn"
-              disabled={busy}
-              onClick={() => action(status.web ? 'web_stop' : 'web_start')}
-            >
-              {status.web ? 'Stop web app' : 'Start web app'}
-            </button>
-          </div>
-          {status.web && (
+          {webAvailable && (
+            <div className="info-row web-start">
+              <Globe size={17} color={status.web ? 'var(--mint)' : 'var(--muted)'} />
+              <span>
+                <strong>Web app</strong>
+                <small>Use Widixo in a browser or install it on your device.</small>
+              </span>
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => action(status.web ? 'web_stop' : 'web_start')}
+              >
+                {status.web ? 'Stop web app' : 'Start web app'}
+              </button>
+            </div>
+          )}
+          {webAvailable && status.web && (
             <WebAddress
               key={status.web.url}
               web={status.web}
@@ -286,8 +291,8 @@ export function CompanionSettings() {
             checked={Boolean(status.startup)}
             onChange={(e) => action('startup', { enable: e.target.checked })}
           />
-          Start {status.web || status.startup?.web ? 'this host and web app' : 'this host'} when Widixo
-          opens{status.startup ? ' on ' + status.startup.ip : ''}
+          Start this host{webAvailable && (status.web || status.startup?.web) ? ' and web app' : ''} when
+          Widixo opens{status.startup ? ' on ' + status.startup.ip : ''}
         </label>
       )}
       {status && status.trusted.some((device) => device.id !== status.activeId) && (

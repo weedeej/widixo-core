@@ -17,6 +17,9 @@ dialog.settings-dialog {
   border-bottom: 1px solid var(--line);
   margin: 0;
 }
+.settings-dialog .dialog-title small {
+  margin-inline-end: auto;
+}
 .settings-layout {
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr);
