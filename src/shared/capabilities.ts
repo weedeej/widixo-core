@@ -1,4 +1,4 @@
-import { openAI, openRouter } from './cloud-provider'
+import { openAI, openRouter, supportsHosting } from './cloud-provider'
 import type { Media } from './model'
 
 export type Support = 'supported' | 'unsupported' | 'unknown'
@@ -101,7 +101,7 @@ export function detectCapabilities(route: CapabilityRoute): ModelCapabilities {
 
   const router = base === openRouter
   const direct = base === openAI
-  const respan = base === 'https://gateway.respan.ai/v1'
+  const hosted = !!base && supportsHosting(base, 'video', model)
   const kov = base === 'https://kovapi.com/v1'
   const upstream = route.upstream?.toLowerCase()
   // https://openrouter.ai/docs/cookbook/video-understanding/read-video-frames-and-audio
@@ -109,7 +109,7 @@ export function detectCapabilities(route: CapabilityRoute): ModelCapabilities {
   // Neither a generic "tools" flag nor an empty native_tools map describes client reads.
   // Keep unrecognized IDs unknown, even if this provider has other known routes.
   if (direct && model === 'gpt-6.2-astra' && caps.audioInput === unconfirmed) caps.audioInput = no
-  if (model === (router ? 'openai/' + astra : astra) && (router || direct || respan || kov)) {
+  if (model === (router ? 'openai/' + astra : astra) && (router || hosted || kov)) {
     const allowed = !upstream || upstream === 'openai'
     if (caps.vision === unconfirmed) caps.vision = yes
     if (caps.toolCalling === unconfirmed) caps.toolCalling = yes
@@ -121,10 +121,7 @@ export function detectCapabilities(route: CapabilityRoute): ModelCapabilities {
       allowed && features.video_read_client !== false && videoRead.client !== false,
     )
     caps.videoReadServer = support(
-      allowed &&
-        (direct || respan) &&
-        features.video_read_server !== false &&
-        videoRead.server !== false,
+      allowed && hosted && features.video_read_server !== false && videoRead.server !== false,
     )
   }
   return caps
@@ -204,6 +201,10 @@ export function unsupportedFeature(status: number, error: unknown): keyof ModelC
 export interface MediaPermissions {
   vision: boolean
   audio?: boolean
+  /** Whole-file permission is independent of legacy sample permissions. */
+  originals?: boolean
+  hostedVideoBytes?: number
+  hostedAudio?: boolean
   /** The app may encode already authorized visual samples as a silent clip. */
   sampledVideo?: boolean
   /** Explicit permission to share this original with the Codex connector. */
@@ -211,7 +212,7 @@ export interface MediaPermissions {
 }
 
 export type MediaStrategy =
-  'video_read' | 'video_input' | 'codex_video' | 'frames_audio' | 'frames' | 'audio' | 'text'
+  'hosted' | 'video_read' | 'video_input' | 'codex_video' | 'frames_audio' | 'frames' | 'audio' | 'text'
 
 export function mediaStrategy(
   caps: ModelCapabilities | undefined,
@@ -220,9 +221,19 @@ export function mediaStrategy(
 ): MediaStrategy {
   const audio = permissions.audio === true && caps?.audioInput === yes
   const visual = permissions.vision && caps?.vision !== no
-  if (kind === 'audio') return audio ? 'audio' : 'text'
+  if (kind === 'audio') {
+    if (!audio) return 'text'
+    return permissions.originals && permissions.hostedAudio ? 'hosted' : 'audio'
+  }
   if (kind === 'image') return visual ? 'frames' : 'text'
   if (permissions.vision) {
+    if (
+      permissions.originals &&
+      permissions.audio &&
+      (permissions.hostedVideoBytes ?? 0) > 0 &&
+      caps?.videoReadServer === yes
+    )
+      return 'hosted'
     if (caps?.videoReadClient === yes) return 'video_read'
     if (permissions.sampledVideo && caps?.videoInput === yes) return 'video_input'
     if (permissions.video && caps?.codexVideoUnderstanding === yes) return 'codex_video'

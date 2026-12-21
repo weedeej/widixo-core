@@ -207,7 +207,7 @@ export function Monitor() {
             <span>
               <CloudUpload size={18} /> Import media
             </span>
-            <small id="upload-policy">Media stays in this browser. Projects sync to your account.</small>
+            <small id="upload-policy">This browser stores media. Your account syncs edits.</small>
           </button>
         ) : !total ? (
           <button className="empty-screen" onClick={() => run('import')}>

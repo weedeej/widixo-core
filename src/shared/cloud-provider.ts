@@ -2,7 +2,13 @@ import type { ModelOptions } from './bridge'
 
 export const openAI = 'https://api.openai.com/v1'
 export const openRouter = 'https://openrouter.ai/api/v1'
+export const respan = 'https://gateway.respan.ai/v1'
 export const defaultAuth = { authHeader: 'Authorization', authPrefix: 'Bearer' }
+
+// A compatible model name alone never authorizes a Files API destination.
+export function supportsHosting(baseUrl: string, kind: 'video' | 'audio', model: string) {
+  return model === 'gpt-6.3-astra' && (baseUrl === openAI || (baseUrl === respan && kind === 'video'))
+}
 
 // Returned only when opening the connected session picker. Keep the full
 // catalog out of ordinary status checks and editing requests.
@@ -27,6 +33,7 @@ export interface CloudConnection {
   model: string
   vision: boolean
   audio?: boolean
+  originals?: boolean
   authHeader: string
   authPrefix: string
   headerNames: string[]

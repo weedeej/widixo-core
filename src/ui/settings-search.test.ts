@@ -41,6 +41,14 @@ function ids(query: string, mobile = false) {
   return searchSettings(query, mobile, catalog, ['gpt-5.4']).map(({ id }) => id)
 }
 
+test('provider sharing choices are searchable on web and desktop, outside paired devices', () => {
+  for (const phrase of ['allow video analysis', 'allow audio analysis', 'original file uploads']) {
+    assert.equal(searchCloudSettings(phrase)[0].name, 'API provider')
+    assert.equal(ids(phrase)[0], 'assistant')
+    assert.deepEqual(ids(phrase, true), [])
+  }
+})
+
 test('settings search covers group names, controls, model names and synonyms', () => {
   assert.deepEqual(ids(''), [
     'assistant',

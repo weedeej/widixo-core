@@ -6,10 +6,12 @@ import {
   isOpenRouterBatch,
   openAI,
   openRouter,
+  supportsHosting,
   type CloudConnection,
   type ProviderDirectory,
 } from '../shared/cloud-provider'
 import type { CloudAccount } from '../shared/cloud-provider'
+import { detectCapabilities } from '../shared/capabilities'
 import { invoke, useEditor } from './editor'
 import { CloudModelButton, ModelPicker } from './CloudModels'
 import './cloud-settings.css'
@@ -45,17 +47,20 @@ function credentials(data: FormData) {
   }
 }
 
-function Destination({ info, reset }: { info: CloudConnection; reset: (preset: boolean) => void }) {
-  const [url, setUrl] = useState(info.baseUrl)
-  function change(next: string, preset = false) {
-    if (url !== next) reset(preset)
-    setUrl(next)
-  }
+function Destination({
+  providers,
+  url,
+  change,
+}: {
+  providers: string[]
+  url: string
+  change: (next: string, preset?: boolean) => void
+}) {
   return (
     <div className="field">
       <div className="cloud-presets">
         <label htmlFor="cloud-base-url">Base URL</label>
-        {info.providers.map((value) => (
+        {providers.map((value) => (
           <button
             key={value}
             type="button"
@@ -209,6 +214,17 @@ function Authentication({
   )
 }
 
+// A custom provider can support direct video input. Only the broker can verify
+// that at runtime. Known client-only routes never need original file consent.
+function originalMedia(baseUrl: string, model: string, vision: boolean, audio?: boolean) {
+  if (!baseUrl || !model || !audio) return
+  const caps = detectCapabilities({ baseUrl, model })
+  const video = vision && (caps.videoReadServer === 'supported' || caps.videoInput !== 'unsupported')
+  if (supportsHosting(baseUrl, 'audio', model) && caps.audioInput === 'supported')
+    return video ? 'video and audio' : 'audio'
+  if (video) return 'video'
+}
+
 export function CloudProviderSettings() {
   const { provider, progress } = useEditor()
   const [directory, setDirectory] = useState<ProviderDirectory>()
@@ -296,6 +312,8 @@ export function CloudProviderSettings() {
         const shared = [item.vision && 'sampled frames', item.audio && 'audio samples']
           .filter(Boolean)
           .join(' and ')
+        const originals =
+          item.originals && originalMedia(item.baseUrl, item.model, item.vision, item.audio)
         return (
           <div key={item.id} className="provider-item">
             <div className="info-row cloud-connection">
@@ -355,7 +373,9 @@ export function CloudProviderSettings() {
               active && (
                 <>
                   <p>
-                    Your provider receives project context{shared ? ' along with ' + shared : ' only'}.
+                    {originals
+                      ? `Your provider receives project context and samples. Only the default model can receive original ${originals} files.`
+                      : `Your provider receives project context${shared ? ' along with ' + shared : ' only'}.`}
                   </p>
                   <CloudModelButton
                     mode="default"
@@ -398,10 +418,17 @@ function ProviderForm({
   const { progress } = useEditor()
   const [presetRevision, resetPreset] = useState(0)
   const [catalogRevision, resetCatalog] = useState(0)
-  const [model, setModel] = useState<string>()
+  const [model, setModel] = useState(info.model)
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   const [newDestination, changeDestination] = useState(false)
+  const [url, setUrl] = useState(info.baseUrl)
+  const [vision, allowVideo] = useState(info.vision)
+  const [audio, allowAudio] = useState(!!info.audio)
+  const [originals, allowOriginals] = useState(!!info.originals)
+  const baseUrl = URL.canParse(url) ? new URL(url).href.replace(/\/+$/, '') : ''
+  const available = originalMedia(baseUrl, model.trim(), true, true)
+  const allowed = originalMedia(baseUrl, model.trim(), vision, audio)
   const retain = !!info.id && !newDestination
   const form = useRef<HTMLFormElement>(null)
   const locked = busy || !!progress
@@ -425,8 +452,9 @@ function ProviderForm({
         ...(info.id && { id: info.id }),
         ...auth,
         model: modelId,
-        vision: data.has('vision'),
-        audio: data.has('audio'),
+        vision,
+        audio,
+        originals: !!allowed && originals,
       })
       close()
     } catch (e) {
@@ -438,22 +466,22 @@ function ProviderForm({
   return (
     <>
       <p>
-        Choose a preset or enter a public HTTPS base URL. Load models from <code>/models</code> or enter
-        an ID. Choose a model that supports tool calls. Widixo tries <code>/responses</code> first and
-        falls back to <code>/chat/completions</code> if unavailable.
+        Choose a public HTTPS endpoint and a model with tool calling. Widixo tries{' '}
+        <code>/responses</code> first, then <code>/chat/completions</code> if unavailable.
       </p>
       <form ref={form} method="post" className="cloud-provider" onSubmit={connect} autoComplete="off">
         <fieldset disabled={locked}>
           <Destination
-            info={info}
-            reset={(preset) => {
+            providers={info.providers}
+            url={url}
+            change={(next, preset) => {
+              if (url === next) return
+              setUrl(next)
               changeDestination(true)
-              if (form.current) {
-                clearSecrets(form.current)
-                // Sharing choices belong to the provider the user selected.
-                const choices = form.current.querySelectorAll<HTMLInputElement>('.media-sharing input')
-                for (const checkbox of choices) checkbox.checked = false
-              }
+              if (form.current) clearSecrets(form.current)
+              allowVideo(false)
+              allowAudio(false)
+              allowOriginals(false)
               if (preset) resetPreset((value) => value + 1)
               setModel('')
               invalidate()
@@ -481,7 +509,7 @@ function ProviderForm({
           <ModelPicker
             key={'models-' + catalogRevision}
             label="Default model"
-            model={model ?? info.model}
+            model={model}
             loadDraft={(form) => {
               const auth = credentials(new FormData(form))
               return retain && !auth.apiKey
@@ -489,21 +517,61 @@ function ProviderForm({
                 : invoke('cloud_models', auth)
             }}
             change={(id) => {
+              if (id.trim() !== model.trim()) allowOriginals(false)
               setModel(id)
               report('')
             }}
           />
-          <label className="media-sharing">
-            <input type="checkbox" name="vision" defaultChecked={info.vision} />
-            Share sampled frames
-          </label>
-          <label className="media-sharing">
-            <input type="checkbox" name="audio" defaultChecked={info.audio} />
-            Share audio samples
-          </label>
+          <div className="cloud-analysis">
+            <label className="media-sharing">
+              <input
+                type="checkbox"
+                name="vision"
+                checked={vision}
+                onChange={(e) => {
+                  allowVideo(e.target.checked)
+                  allowOriginals(false)
+                }}
+              />
+              Allow video analysis
+            </label>
+            <label className="media-sharing">
+              <input
+                type="checkbox"
+                name="audio"
+                checked={audio}
+                onChange={(e) => {
+                  allowAudio(e.target.checked)
+                  allowOriginals(false)
+                }}
+              />
+              Allow audio analysis
+            </label>
+            {available && (
+              <label
+                className="media-sharing"
+                title={
+                  allowed
+                    ? undefined
+                    : available === 'video'
+                      ? 'Enable video and audio analysis to upload original videos.'
+                      : 'Enable audio analysis to upload original files.'
+                }
+              >
+                <input
+                  type="checkbox"
+                  name="originals"
+                  disabled={!allowed}
+                  checked={!!allowed && originals}
+                  onChange={(e) => allowOriginals(e.target.checked)}
+                />
+                Allow uploads of original {allowed ?? available} files for this model when supported
+              </label>
+            )}
+          </div>
           <p>
-            Widixo sends your key and headers to this provider. The connection test may use paid tokens.
-            Widixo encrypts saved credentials on the server for use across your signed-in devices.
+            Widixo sends your credentials to this provider and encrypts them on the server for your
+            signed-in devices. Testing may incur charges.
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="actions end">
@@ -535,8 +603,11 @@ export function CloudPrivacy() {
       <p>
         Assistant requests can include prompts, selected skill instructions, recent messages, project and
         file names, notes, analysis, timeline information and tool results. Delegated work sends
-        additional requests to the same model. You choose whether to share sampled frames, including
-        silent video clips, and audio samples. Original files stay on this device.
+        additional requests to the same model. Video analysis can share images and silent clips. Audio
+        analysis can share sound excerpts. With separate permission for the default model, Widixo can
+        send entire files to this provider, including metadata and audio, even for a short selection.
+        Original videos require both video and audio analysis. Changing the default model clears
+        permission to upload originals.
       </p>
       <p>Your provider’s pricing and data policies apply to these requests.</p>
       <h4>API key and headers</h4>

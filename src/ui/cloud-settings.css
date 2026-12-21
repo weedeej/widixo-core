@@ -4,6 +4,26 @@
   margin: 0;
   padding: 0;
 }
+.cloud-provider fieldset > .field:first-child {
+  margin-top: 0;
+}
+.cloud-analysis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+  margin-top: 10px;
+}
+.cloud-analysis .media-sharing {
+  margin-top: 0;
+  min-height: var(--touch, 28px);
+}
+.cloud-analysis .media-sharing:nth-child(3) {
+  flex-basis: 100%;
+}
+.cloud-analysis .media-sharing:has(input:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
 .cloud-presets {
   display: flex;
   align-items: center;

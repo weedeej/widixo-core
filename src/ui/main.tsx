@@ -257,10 +257,11 @@ function App() {
         {
           element: '#sidebar',
           popover: {
-            title: cloud ? 'Ask Assistant' : 'Edit with Codex',
-            description: cloud
-              ? 'Connect an API provider to edit with Assistant. Requests share project context. You choose whether to include sampled frames or audio.'
-              : 'Describe your story. Sending a request shares project context and sampled frames with the linked provider. You can undo every timeline edit.',
+            title: cloud || provider.apiId ? 'Ask Assistant' : 'Edit with Codex',
+            description:
+              cloud || provider.apiId
+                ? 'Assistant shares project context with your API provider. You control video analysis, audio analysis and original file uploads in Settings.'
+                : 'Describe your story. Sending a request shares project context and sampled frames with the linked provider. You can undo every timeline edit.',
           },
         },
         {

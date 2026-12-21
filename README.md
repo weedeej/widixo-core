@@ -2,7 +2,7 @@
 
 # Widixo Core
 
-Widixo Core is the shared editing engine and React editor used by Widixo Desktop, Web and Companion. It handles timelines, scene layout, audio analysis, music synthesis, creative direction and project history. The shared API assistant coordinates editor actions, sampled media and model requests on Web and Desktop. Each application supplies its own local media decoder, renderer and approval controls.
+Widixo Core is the shared editing engine and React editor used by Widixo Desktop, Web and Companion. It handles timelines, scene layout, audio analysis, music synthesis, creative direction and project history. The shared API assistant coordinates editor actions, media samples, optional original file uploads and model requests on Web and Desktop. Each application supplies its own local media decoder, renderer and approval controls.
 
 ## Try a timeline edit
 

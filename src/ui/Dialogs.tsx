@@ -67,10 +67,7 @@ function Body({
       return (
         <>
           {cloud && (
-            <p>
-              Edits sync to your account. Original media stays in this browser. Relink it when you switch
-              devices.
-            </p>
+            <p>Edits sync to your account. Relink the original media when you switch devices.</p>
           )}
           <button className="primary" onClick={() => open('new')}>
             <Plus /> New project

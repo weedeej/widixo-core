@@ -14,6 +14,7 @@ import { requestBytes } from './model-context'
 
 type FrameSpec = VideoReadCall['frames']
 export interface MediaDecoder {
+  original?(): Promise<Blob | undefined>
   frames(times: number[], spec: FrameSpec, budget: number): Promise<string[]>
   audio(start: number, end: number, budget: number): Promise<string>
   video(times: number[]): Promise<string>
@@ -24,6 +25,14 @@ export type AnalysisSession = {
   connection: MediaConnection
   verify?: (kinds: Media['kind'][]) => Promise<Provider>
   post: (request: MediaRequest) => Promise<MediaResponse>
+  original?: (
+    media: Media,
+    decoder: MediaDecoder,
+    start: number,
+    end: number,
+    mode: 'hosted' | 'inline',
+  ) => Promise<MediaResponse | undefined>
+  release?: () => Promise<void>
   open: (media: Media) => Promise<MediaDecoder>
   update: (provider: Provider) => void
 }
@@ -149,17 +158,23 @@ export async function inspectNative(
   const { connectionId, vision, audio } = connection
   const model = connection.provider.activeModel || connection.provider.defaultModel
   if (!model || (!audioOnly && !vision) || (audioOnly && !(audio && media.hasAudio))) return
-  await verifyMedia(session, audioOnly ? ['audio'] : media.hasAudio ? ['video', 'audio'] : ['video'])
-  const strategy = mediaStrategy(activeCapabilities(connection), audioOnly ? 'audio' : 'video', {
-    vision,
-    audio,
-    sampledVideo: vision,
-  })
+  const kind = audioOnly ? 'audio' : 'video'
+  // A request to hear a video excerpt never authorizes uploading its picture.
+  const hosted =
+    media.kind === kind &&
+    mediaStrategy(activeCapabilities(connection), kind, connection) === 'hosted' &&
+    session.original
+  const verify = () =>
+    verifyMedia(session, audioOnly ? ['audio'] : media.hasAudio ? ['video', 'audio'] : ['video'])
+  if (!hosted) await verify()
+  const strategy = () =>
+    mediaStrategy(activeCapabilities(connection), kind, {
+      vision,
+      audio,
+      sampledVideo: vision,
+    })
   const sound = media.hasAudio && audio
-  const read = !audioOnly && strategy === 'video_read'
-  const sample = !audioOnly && strategy === 'video_input'
-  const listen = sound && (audioOnly ? strategy === 'audio' : strategy === 'frames_audio')
-  if (!read && !sample && !listen) return
+  if (!hosted && !['video_read', 'video_input', 'audio', 'frames_audio'].includes(strategy())) return
 
   const { sourceIn, duration } = range
   const end = sourceIn + duration
@@ -184,21 +199,54 @@ export async function inspectNative(
     signal.throwIfAborted()
     return
   }
-  const run = async (request: MediaRequest) => {
-    signal.throwIfAborted()
-    const response = await post(request)
+  const received = (response: MediaResponse) => {
     account(response.usage)
     signal.throwIfAborted()
+    if (response.state === 'unsupported') {
+      connection.provider = response.provider
+      update(response.provider)
+    }
     return response
   }
-  const times: number[] = []
-  let heardAudio = false
+  const run = async (request: MediaRequest) => {
+    signal.throwIfAborted()
+    return received(await post(request))
+  }
+  const fromOriginal = async (mode: 'hosted' | 'inline') => {
+    const until = Math.min(media.duration, end)
+    const result = await session.original?.(media, decoder, sourceIn, until, mode)
+    signal.throwIfAborted()
+    if (!result) return
+    received(result)
+    if (result.state !== 'done' || !result.sampled || !result.text.trim()) return
+    // A direct video answer reports no auditable frame or audio receipts.
+    if (mode === 'inline') return { observation: result.text, times: [], heardAudio: false }
+    // Hosted reads use absolute source time. Never convert requested
+    // positions, partial results or cropped views into shot coverage.
+    const evidence = audioOnly
+      ? []
+      : (result.times ?? []).filter((time) => Number.isFinite(time) && time >= sourceIn && time < until)
+    const heardAudio = sound && result.heardAudio === true
+    if (audioOnly ? heardAudio : evidence.length)
+      return {
+        observation: result.text,
+        times: [...new Set(evidence)].sort((a, b) => a - b),
+        heardAudio,
+      }
+  }
   try {
     signal.throwIfAborted()
     report()
-    let response: MediaResponse
-    if (read) {
-      response = await run({
+    if (hosted) {
+      const result = await fromOriginal('hosted')
+      if (result) return result
+      await verify()
+    }
+    const selected = strategy()
+    if (selected === 'video_read') {
+      const times: number[] = []
+      let heardAudio = false
+      let response = await run({
         ...route,
         kind: 'video',
         prompt:
@@ -213,61 +261,67 @@ export async function inspectNative(
           has_audio: sound,
         },
       })
-    } else {
-      // Unavailable codecs and unsupported sample sizes are local conditions.
-      // They must never poison the route cache or trigger a different upload.
-      let request: MediaRequest
-      try {
-        if (sample) {
-          request = {
-            ...route,
-            kind: 'sample',
-            prompt:
-              prompt +
-              ' Silent samples at one frame per second. Source seconds in order: ' +
-              targets.join(', '),
-            video: await decoder.video(targets),
-          }
-        } else {
-          const audio = await decoder.audio(offset, stop, requestBytes)
-          const images = audioOnly
-            ? []
-            : await decoder.frames(targets, null, requestBytes - audio.length)
-          if (images.length !== targets.length) return
-          request = {
-            ...route,
-            kind: 'audio',
-            prompt,
-            audio,
-            frames: images.length
-              ? images.map((image_url, i) => ({ image_url, timestamp_seconds: targets[i] }))
-              : undefined,
-          }
-        }
-      } catch {
-        signal.throwIfAborted()
-        return
+      while (response.state === 'read') {
+        const part = await readSamples(response, decoder, offset, stop - offset, sound, signal)
+        if (JSON.stringify(part.outputs).length > response.remainingBytes) return
+        const next = await run({ ...route, kind: 'continue', id: response.id, outputs: part.outputs })
+        for (const time of part.samples) times.push(time)
+        heardAudio ||= part.heardAudio
+        response = next
       }
-      if (JSON.stringify(request).length > requestBytes) return
-      response = await run(request)
-      heardAudio = listen
-      times.push(...targets)
+      if (response.state === 'done' && response.sampled && response.text.trim())
+        return {
+          observation: response.text,
+          times: [...new Set(times)].sort((a, b) => a - b),
+          heardAudio,
+        }
+      if (response.state === 'unsupported' && activeCapabilities(connection)?.videoInput === 'unknown')
+        await verify()
     }
-    while (response.state === 'read' && read) {
-      const part = await readSamples(response, decoder, offset, stop - offset, sound, signal)
-      if (JSON.stringify(part.outputs).length > response.remainingBytes) return
-      const next = await run({ ...route, kind: 'continue', id: response.id, outputs: part.outputs })
-      for (const time of part.samples) times.push(time)
-      heardAudio ||= part.heardAudio
-      response = next
+    const sample = !audioOnly && activeCapabilities(connection)?.videoInput === 'supported'
+    const listen = sound && (audioOnly ? selected === 'audio' : selected === 'frames_audio')
+    if (!sample && !listen) return
+    if (sample && connection.originals && audio && (connection.inlineVideoBytes ?? 0) > 0) {
+      const result = await fromOriginal('inline')
+      if (result) return result
+      if (activeCapabilities(connection)?.videoInput !== 'supported') return
     }
-    if (response.state === 'unsupported') {
-      connection.provider = response.provider
-      update(response.provider)
+    // Unavailable codecs and unsupported sample sizes are local conditions.
+    // They must never poison the route cache or trigger a different upload.
+    let request: MediaRequest
+    try {
+      if (sample) {
+        request = {
+          ...route,
+          kind: 'sample',
+          prompt:
+            prompt +
+            ' Silent samples at one frame per second. Source seconds in order: ' +
+            targets.join(', '),
+          video: await decoder.video(targets),
+        }
+      } else {
+        const audio = await decoder.audio(offset, stop, requestBytes)
+        const images = audioOnly ? [] : await decoder.frames(targets, null, requestBytes - audio.length)
+        if (images.length !== targets.length) return
+        request = {
+          ...route,
+          kind: 'audio',
+          prompt,
+          audio,
+          frames: images.length
+            ? images.map((image_url, i) => ({ image_url, timestamp_seconds: targets[i] }))
+            : undefined,
+        }
+      }
+    } catch {
+      signal.throwIfAborted()
       return
     }
+    if (JSON.stringify(request).length > requestBytes) return
+    const response = await run(request)
     if (response.state !== 'done' || !response.sampled || !response.text.trim()) return
-    return { observation: response.text, times: [...new Set(times)].sort((a, b) => a - b), heardAudio }
+    return { observation: response.text, times: targets, heardAudio: listen }
   } finally {
     decoder.close()
   }

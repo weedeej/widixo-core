@@ -1,3 +1,4 @@
+import { originalFetch } from '../main/assistant/api/media-protocol'
 import { mediaExtensions } from '../shared/bridge'
 import { cloud } from './cloud-mode'
 import { animateDismissal, showModal } from './dialog-motion'
@@ -39,8 +40,9 @@ export function bindCloudSession(view: string) {
 export async function send(path: string, body?: object, timeout = 0, signal?: AbortSignal) {
   const abort = timeout ? new AbortController() : undefined
   const timer = abort && setTimeout(() => abort.abort(), timeout)
-  const upload = body instanceof File
   try {
+    const original = path === '/analysis/original' ? originalFetch(body) : undefined
+    const upload = body instanceof File
     const response = await fetch(path, {
       method: body ? 'POST' : 'GET',
       mode: 'same-origin',
@@ -50,11 +52,18 @@ export async function send(path: string, body?: object, timeout = 0, signal?: Ab
       headers: {
         'X-Cutline': '1',
         ...(cloud && cloudSession ? { 'X-Cutline-Session': cloudSession } : {}),
-        ...(body ? { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' } : {}),
+        ...(original?.headers ??
+          (body ? { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' } : {})),
       },
-      body: upload ? body : body && JSON.stringify(body),
+      body: original?.body ?? (upload ? body : body && JSON.stringify(body)),
       signal: abort?.signal ?? signal,
     })
+    // An intermediary can reject a large upload with HTML before Widixo
+    // responds. Let this source use client reads without disabling the model.
+    if (original && response.status === 413) {
+      await response.body?.cancel()
+      return { state: 'done', sampled: false, text: '' }
+    }
     if (cloud && response.status === 401 && cloudSession)
       window.dispatchEvent(new Event('cutline:unauthorized'))
     const result = await response.json()

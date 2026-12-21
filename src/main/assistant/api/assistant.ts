@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Event } from '../../../shared/bridge'
-import { mediaAction } from '../../../shared/capabilities'
+import { mediaAction, mediaStrategy } from '../../../shared/capabilities'
 import type { Direction } from '../../../shared/direction'
 import { selectionSchema } from '../../../shared/production'
 import { CreativeBrief } from '../brief'
@@ -136,10 +136,12 @@ export async function assistApi(options: ApiOptions): Promise<Direction | undefi
   let vision = options.vision && capabilities?.vision !== 'unsupported'
   let audio = !!analysis?.connection.audio && capabilities?.audioInput !== 'unsupported'
   const canReadVideo = () => {
-    const current = analysis && activeCapabilities(analysis.connection)
-    return (
-      options.vision && (current?.videoReadClient === 'supported' || current?.videoInput === 'supported')
-    )
+    if (!analysis || !options.vision) return false
+    const strategy = mediaStrategy(activeCapabilities(analysis.connection), 'video', {
+      ...analysis.connection,
+      sampledVideo: true,
+    })
+    return strategy === 'hosted' || strategy === 'video_read' || strategy === 'video_input'
   }
   const guidance = extractOnly ? undefined : options.guidance
   signal.throwIfAborted()
@@ -452,6 +454,7 @@ export async function assistApi(options: ApiOptions): Promise<Direction | undefi
   } finally {
     tasks.stop()
     guidance?.end()
+    await analysis?.release?.()
     if (usage.input || usage.output || usage.toolCalls) store.recordTurn(usage)
   }
 }

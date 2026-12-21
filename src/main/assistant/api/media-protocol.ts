@@ -1,10 +1,16 @@
 import type { Provider } from '../../../shared/bridge'
 import { z } from 'zod'
+import { requestBytes } from './model-context'
 
 export interface MediaConnection {
   provider: Provider
   vision: boolean
   audio: boolean
+  originals?: boolean
+  /** Exposed by the broker only when the selected route can host source files. */
+  hostedVideoBytes?: number
+  hostedAudio?: boolean
+  inlineVideoBytes?: number
   connectionId: string
 }
 
@@ -55,7 +61,87 @@ const readOutput = z.strictObject({
 })
 const route = { connectionId: z.uuid(), model: z.string().min(1) }
 const start = { ...route, prompt: z.string().trim().min(1) }
+
+// The provider Files API accepts 512 MB. Audio has a separate limit.
+// https://developers.openai.com/api/reference/resources/files/methods/create/
+// https://developers.openai.com/api/docs/guides/audio-understanding
+export const originalBytes = { video: 512_000_000, audio: 100 * 1024 ** 2 }
+// Base64 expansion alone must fit. The broker checks the full serialized request.
+export const directVideoBytes = Math.floor((requestBytes * 3) / 4)
+export const originalAudioSeconds = 20 * 60
+export const originalTypes = {
+  video: ['video/mp4', 'video/webm'],
+  audio: ['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg'],
+} as const
+
+// A container may have other tracks even when the editor detected no sound
+// or no picture. Only unambiguously audio-only formats may omit visual consent.
+export function allowsOriginal(
+  permissions: Pick<MediaConnection, 'vision' | 'audio' | 'originals'>,
+  mime: string,
+) {
+  return (
+    permissions.originals === true &&
+    permissions.audio &&
+    (mime === 'audio/wav' ||
+      mime === 'audio/mpeg' ||
+      (permissions.vision &&
+        [...originalTypes.video, ...originalTypes.audio].some((type) => type === mime)))
+  )
+}
+
+const interval = { start: seconds, end: z.number().positive() }
+const original = {
+  ...route,
+  ...interval,
+  providerId: z.union([z.uuid(), z.literal('legacy')]),
+  duration: z.number().positive(),
+  hasAudio: z.boolean(),
+}
+export const originalRequest = z
+  .discriminatedUnion('kind', [
+    z.strictObject({
+      ...original,
+      kind: z.literal('video'),
+      mime: z.enum(originalTypes.video),
+      mode: z.literal('inline').optional(),
+    }),
+    z.strictObject({
+      ...original,
+      kind: z.literal('audio'),
+      mime: z.enum(originalTypes.audio),
+      hasAudio: z.literal(true),
+      duration: original.duration.max(originalAudioSeconds),
+    }),
+  ])
+  .refine(({ start, end, duration }) => start < end && end <= duration)
+export type OriginalRequest = z.infer<typeof originalRequest>
+
+// Keep the original binary. Only validated metadata goes into the request
+// header, never a local filename, path, URL or provider-side file identifier.
+export function originalFetch(data: unknown) {
+  const { original: body, ...fields } = z.looseObject({ original: z.instanceof(Blob) }).parse(data)
+  const metadata = originalRequest.parse(fields)
+  const limit =
+    metadata.kind === 'video' && metadata.mode === 'inline'
+      ? directVideoBytes
+      : originalBytes[metadata.kind]
+  if (!body.size || body.size > limit || body.type !== metadata.mime)
+    throw new Error('Choose an available original file.')
+  return {
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-Widixo-Original': encodeURIComponent(JSON.stringify(metadata)),
+    },
+    body,
+  }
+}
+
 export const mediaRequest = z.discriminatedUnion('kind', [
+  z
+    .strictObject({ ...route, kind: z.literal('hosted'), id: z.uuid(), ...interval })
+    .refine(({ start, end }) => start < end),
+  z.strictObject({ ...route, kind: z.literal('release'), id: z.uuid() }),
   z.strictObject({ ...start, kind: z.literal('video'), metadata }),
   z.strictObject({
     ...route,
@@ -86,6 +172,14 @@ export type MediaResponse = {
   }
 } & (
   | { state: 'read'; calls: VideoReadCall[]; id: string; remainingBytes: number }
-  | { state: 'done'; text: string; sampled: boolean }
+  | {
+      state: 'done'
+      text: string
+      sampled: boolean
+      /** Opaque, bound to this session and connection, never a provider file ID. */
+      id?: string
+      times?: number[]
+      heardAudio?: boolean
+    }
   | { state: 'unsupported'; provider: Provider }
 )
