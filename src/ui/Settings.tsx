@@ -526,13 +526,20 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
     return () => window.removeEventListener('keydown', shortcuts, true)
   }, [query])
 
+  // Loading the Desktop catalog can add a row above Updates after the dialog opens.
+  const updateRows = current?.id === 'updates' ? results.length : undefined
   useEffect(() => {
-    // A direct shortcut may open an offscreen category before the dialog is visible.
-    const frame = requestAnimationFrame(() =>
-      activeButton.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
-    )
-    panel.current?.scrollTo(0, 0)
+    const options = {
+      block: 'nearest',
+      inline: 'nearest',
+      container: updateRows ? 'nearest' : undefined,
+    } as const
+    const frame = requestAnimationFrame(() => activeButton.current?.scrollIntoView(options))
     return () => cancelAnimationFrame(frame)
+  }, [current?.id, updateRows])
+
+  useEffect(() => {
+    panel.current?.scrollTo(0, 0)
   }, [current?.id])
 
   function navigate(event: KeyboardEvent<HTMLElement>) {

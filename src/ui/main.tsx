@@ -83,7 +83,10 @@ function Header({ onAccountOpen }: { onAccountOpen: (open: boolean) => void }) {
         <History />
       </IconButton>
       <i className="divider" />
-      <IconButton label="Keyboard shortcuts and tour" onClick={() => open('help')}>
+      <IconButton
+        label={cloud || mobile ? 'Keyboard shortcuts and tour' : 'Help'}
+        onClick={() => open('help')}
+      >
         <CircleHelp />
       </IconButton>
       <ThemeToggle />

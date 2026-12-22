@@ -74,7 +74,8 @@ const categories = [
     id: 'updates',
     group: 'System',
     name: 'Desktop updates',
-    keywords: 'cutline release version check restart launcher folder',
+    keywords:
+      'cutline github releases version check restart launcher folder download install setup portable zip',
   },
 ] as const
 

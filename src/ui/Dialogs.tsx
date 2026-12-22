@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BookmarkPlus, Check, ChevronRight, FileVideo, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { durationOf } from '../shared/model'
 import { asset } from '../shared/bridge'
-import { clock, type Dialog, mobile, useEditor } from './editor'
+import { clock, type Dialog, invoke, mobile, useEditor } from './editor'
 import { showModal } from './dialog-motion'
 import { useDialogRef } from './useDialogRef'
 import { ImportUrl, Source, Sync } from './MediaDialogs'
@@ -29,7 +29,7 @@ const titles = {
   canvas: 'Canvas',
   sync: 'Beat sync',
   export: 'Export',
-  help: 'Shortcuts',
+  help: cloud || mobile ? 'Shortcuts' : 'Help',
   settings: 'Settings',
   inference: 'Model, reasoning and speed',
   'composer-model': cloud ? 'API provider' : 'Model, reasoning and speed',
@@ -39,9 +39,9 @@ const titles = {
 function Body({
   dialog: d,
 }: {
-  dialog: Exclude<Dialog, 'inference' | 'composer-model' | { track: string }>
+  dialog: Exclude<Dialog, 'inference' | 'composer-model' | 'help' | { track: string }>
 }) {
-  const { project, projects, open, run, notify, checkpoints, time, tour, seek, clip } = useEditor()
+  const { project, projects, open, run, notify, checkpoints, time, seek, clip } = useEditor()
   const { width, height, fps, clips } = project.timeline
   const [value, change] = useState(d === 'rename' ? project.name : '')
   const [dims, setDims] = useState([width, height, fps])
@@ -177,32 +177,6 @@ function Body({
       return <Settings />
     case 'sync':
       return <Sync />
-    case 'help':
-      return (
-        <>
-          {Object.entries({
-            'Play / pause': 'Space',
-            'Step a frame': '←  →',
-            'Step a second': 'Shift + ←  →',
-            'Split selected clip': 'S',
-            'Delete and close gap': 'Shift + Delete',
-            'Undo / redo': 'Ctrl + Z / Ctrl + Shift + Z',
-            ...(!cloud && { 'New project': 'Ctrl + N' }),
-            Import: 'Ctrl + I',
-            Export: 'Ctrl + E',
-          }).map(([key, val]) => (
-            <div key={key} className="info-row">
-              <span>{key}</span>
-              <kbd>{val}</kbd>
-            </div>
-          ))}
-          <div className="actions end">
-            <button className="primary" onClick={tour}>
-              Replay tour <ChevronRight />
-            </button>
-          </div>
-        </>
-      )
     case 'export':
       return (
         <>
@@ -353,6 +327,115 @@ function Body({
     }
   }
 }
+function Help({ saving, setSaving }: { saving: boolean; setSaving: (value: boolean) => void }) {
+  const { tour } = useEditor()
+  const [feedback, showFeedback] = useState(false)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [error, setError] = useState('')
+  const disabled = saving || !title.trim() || !body.trim()
+
+  async function review() {
+    if (disabled) return
+    setSaving(true)
+    setError('')
+    try {
+      await invoke('open_feedback', { title: title.trim(), body: body.trim() })
+      setTitle('')
+      setBody('')
+      showFeedback(false)
+    } catch (e) {
+      setError(
+        String(e).includes('Feedback is too long')
+          ? 'Feedback is too long. Shorten the issue title or feedback and try again.'
+          : 'Could not open GitHub. Check your default browser and try again.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (feedback)
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void review()
+        }}
+      >
+        <label className="field">
+          Issue title
+          <input
+            autoFocus
+            required
+            disabled={saving}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          Feedback
+          <textarea
+            required
+            rows={8}
+            disabled={saving}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        {error && (
+          <p role="alert" className="danger">
+            {error}
+          </p>
+        )}
+        <div className="actions end">
+          <button type="button" className="btn" disabled={saving} onClick={() => showFeedback(false)}>
+            Back
+          </button>
+          <button type="submit" className="primary" disabled={disabled}>
+            Review public issue on GitHub
+          </button>
+        </div>
+      </form>
+    )
+  return (
+    <>
+      {Object.entries({
+        'Play / pause': 'Space',
+        'Step a frame': '←  →',
+        'Step a second': 'Shift + ←  →',
+        'Split selected clip': 'S',
+        'Delete and close gap': 'Shift + Delete',
+        'Undo / redo': 'Ctrl + Z / Ctrl + Shift + Z',
+        ...(!cloud && { 'New project': 'Ctrl + N' }),
+        Import: 'Ctrl + I',
+        Export: 'Ctrl + E',
+      }).map(([key, val]) => (
+        <div key={key} className="info-row">
+          <span>{key}</span>
+          <kbd>{val}</kbd>
+        </div>
+      ))}
+      <div className="actions end">
+        {!cloud && !mobile && (
+          <button
+            className="btn"
+            onClick={() => {
+              setError('')
+              showFeedback(true)
+            }}
+          >
+            Send feedback
+          </button>
+        )}
+        <button className="primary" onClick={tour}>
+          Replay tour <ChevronRight />
+        </button>
+      </div>
+    </>
+  )
+}
+
 export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactNode }) {
   const { open } = useEditor()
   const [ref, attach] = useDialogRef()
@@ -419,6 +502,8 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
               setSaving={setSaving}
             />
           )
+        ) : dialog === 'help' ? (
+          <Help saving={saving} setSaving={setSaving} />
         ) : typeof dialog === 'object' && 'track' in dialog ? (
           <TrackActions track={dialog.track} saving={saving} setSaving={setSaving} />
         ) : (

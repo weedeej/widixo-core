@@ -1,3 +1,4 @@
-export type UpdateStatus = { current: string; folder?: string } & (
-  { state: 'no-feed' | 'current' | 'unmanaged' } | { state: 'available'; latest: string; bytes: number }
+export type UpdateStatus = { current: string; folder?: string; github?: 'Setup' | 'Portable' } & (
+  | { state: 'no-feed' | 'current' | 'unmanaged' | 'offline' | 'invalid' }
+  | { state: 'available'; latest: string; bytes: number }
 )

@@ -57,6 +57,14 @@ function ids(query: string, mobile = false) {
   return searchSettings(query, mobile, catalog, ['gpt-5.4']).map(({ id }) => id)
 }
 
+test('GitHub releases and Windows downloads lead to updates only on Desktop', () => {
+  for (const query of ['GitHub releases', 'download zip', 'install setup']) {
+    assert.deepEqual(ids(query), ['updates'])
+    assert.deepEqual(ids(query, true), [])
+    assert.deepEqual(searchCloudSettings(query), [])
+  }
+})
+
 test('HTTP approval controls are discoverable only on the device that manages grants', () => {
   for (const phrase of ['clear HTTP approvals', 'allow always']) {
     assert.equal(searchCloudSettings(phrase)[0].name, 'Data sharing')
