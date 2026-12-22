@@ -1,6 +1,9 @@
-import { estimateTokens, historyBudget, summarizeText } from '../dialogue'
+import { z } from 'zod'
+import { editSchemas } from '../../../shared/edit'
+import { timelineSchema } from '../../../shared/edit/validation'
 import type { Store } from '../../../shared/store'
-import { contextExceeded, requestBytes, type ModelContext } from './model-context'
+import { estimateTokens, historyBudget, summarizeText } from '../dialogue'
+import { contextExceeded, requestBytes, requestMessages, type ModelContext } from './model-context'
 
 type ChatMessage = Record<string, unknown>
 type Dialogue = ReturnType<Store['beginTurn']>
@@ -33,6 +36,73 @@ function size(body: { messages: ChatMessage[]; tools: unknown[] }) {
       : m,
   )
   return estimateTokens({ ...body, messages })
+}
+
+const timelineTools = new Set([
+  ...Object.keys(editSchemas),
+  'get_timeline',
+  'undo',
+  'redo',
+  'restore_checkpoint',
+])
+const snapshot = timelineSchema.extend({
+  duration: z.number().optional(),
+  checkpoints: z.array(z.unknown()).optional(),
+})
+
+// An edit can return the entire growing cut after every action. Summarize
+// changes between validated snapshots without altering the live tool replies.
+function summaryTranscript(exchanges: ChatMessage[]) {
+  const calls = new Set<string>()
+  let previous: { id: string; clips: Map<string, string> } | undefined
+  const compact = exchanges.map((message) => {
+    if (message.role === 'assistant') {
+      calls.clear()
+      if (Array.isArray(message.tool_calls))
+        for (const call of message.tool_calls)
+          if (timelineTools.has(call?.function?.name)) calls.add(call.id)
+      return message
+    }
+    const { tool_call_id: id, content } = message
+    if (
+      message.role !== 'tool' ||
+      typeof id !== 'string' ||
+      !calls.delete(id) ||
+      typeof content !== 'string'
+    )
+      return message
+    let value: unknown
+    try {
+      value = JSON.parse(content)
+    } catch {
+      return message
+    }
+    const parsed = snapshot.safeParse(value)
+    if (!parsed.success) return message
+    const { clips, ...metadata } = parsed.data
+    const index = new Map(clips.map((clip) => [clip.id, JSON.stringify(clip)]))
+    if (index.size !== clips.length) return message
+    const before = previous
+    previous = { id, clips: index }
+    if (!before) return message
+    const changed = clips.filter((c) => before.clips.get(c.id) !== index.get(c.id))
+    const removed = [...before.clips.keys()].filter((key) => !index.has(key))
+    // Retained clips keep their order and new clips append unless stated otherwise.
+    const order = [...index.keys()]
+    const inferred = [...before.clips.keys()].filter((key) => index.has(key))
+    inferred.push(...order.filter((key) => !before.clips.has(key)))
+    const delta = JSON.stringify({
+      ...metadata,
+      clipChanges: {
+        fromToolCall: before.id,
+        changed,
+        removed,
+        order: order.some((key, i) => key !== inferred[i]) ? order : undefined,
+      },
+    })
+    return delta.length < content.length ? { ...message, content: delta } : message
+  })
+  return JSON.stringify(compact)
 }
 
 // Keep project paging separate from conversation memory. A large timeline
@@ -99,7 +169,7 @@ export async function prepareChat(options: Options) {
     store.setCompacting(true)
     let changed = false
     try {
-      const next = await summarizeText(actions, JSON.stringify(exchanges), summary)
+      const next = await summarizeText(actions, summaryTranscript(exchanges), summary)
       signal.throwIfAborted()
       if (estimateTokens(next) >= estimateTokens(actions) + estimateTokens(exchanges)) return false
       actions = next
@@ -116,7 +186,10 @@ export async function prepareChat(options: Options) {
       signal.throwIfAborted()
       const request = body()
       const excess = input === undefined ? 0 : size(request) - input
+      // Many small actions can exhaust the broker's message count long
+      // before the provider's context window or the byte limit.
       if (
+        request.messages.length <= requestMessages &&
         excess <= 0 &&
         new TextEncoder().encode(JSON.stringify(request)).byteLength <= requestBytes - 4096
       ) {

@@ -1,4 +1,11 @@
+import { z } from 'zod'
 import type { ModelOptions } from './bridge'
+
+export const apiEditLimitsSchema = z.strictObject({
+  rounds: z.int().positive().optional(),
+  actions: z.int().positive().optional(),
+})
+export type ApiEditLimits = z.infer<typeof apiEditLimitsSchema>
 
 export const openAI = 'https://api.openai.com/v1'
 export const openRouter = 'https://openrouter.ai/api/v1'

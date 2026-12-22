@@ -1,6 +1,8 @@
 import type { ExtensionCatalog } from '../shared/extensions'
 import { localDesktop } from './cloud-mode'
 
+const apiLimitKeywords = 'api edit steps rounds actions limits per message unlimited'
+
 const appearance = {
   id: 'appearance',
   group: 'System',
@@ -89,8 +91,8 @@ const cloudCategories = [
   {
     id: 'usage',
     group: 'Assistant',
-    name: 'Project usage',
-    keywords: 'tokens cached uncached input output tool calls last turn',
+    name: 'Usage & limits',
+    keywords: 'project tokens cached uncached input output tool calls last turn ' + apiLimitKeywords,
   },
   {
     id: 'privacy',
@@ -179,6 +181,7 @@ export function searchSettings(
   mobile: boolean,
   catalog?: ExtensionCatalog,
   models: string[] = [],
+  apiSelected = false,
 ) {
   const terms = words(query)
   return categories.flatMap((category) => {
@@ -194,6 +197,7 @@ export function searchSettings(
       keywords += ' OpenRouter custom endpoint api key'
       if (!mobile) keywords += ' allow video analysis audio original file uploads'
     }
+    if (id === 'usage' && apiSelected && !localDesktop) keywords += ' ' + apiLimitKeywords
     if (!mobile && id === 'privacy')
       keywords += ' share audio samples original videos clear http approvals allow always'
     if (id === 'devices')

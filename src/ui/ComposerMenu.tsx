@@ -78,7 +78,7 @@ const commands: Suggestion[] = [
   },
   {
     name: '/usage',
-    detail: cloud ? 'Project token usage' : 'Token usage and limits',
+    detail: 'Token usage and limits',
     action: { settings: 'usage' },
   },
   { name: '/settings', detail: 'Search settings', action: 'settings' },

@@ -35,15 +35,74 @@ import { CloudProviderSettings, CloudPrivacy, CloudWorkspaceSettings } from './C
 import { useCatalog } from './useCatalog'
 import './settings.css'
 
+function MessageLimits() {
+  const { run, settings, progress } = useEditor()
+  const [saving, setSaving] = useState(false)
+  const [changed, setChanged] = useState(cloud && !settings.apiEditLimits)
+  const paired = mobile && !cloud
+  const disabled = paired || !!progress || saving
+  const limits = settings.apiEditLimits
+  return (
+    <form
+      onChange={() => setChanged(true)}
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (disabled || !changed) return
+        const data = new FormData(event.currentTarget)
+        const rounds = data.get('rounds')
+        const actions = data.get('actions')
+        setSaving(true)
+        try {
+          const saved = await run('api_edit_limits', {
+            ...(rounds && { rounds: Number(rounds) }),
+            ...(actions && { actions: Number(actions) }),
+          })
+          if (saved) setChanged(false)
+        } finally {
+          setSaving(false)
+        }
+      }}
+    >
+      <h4>{paired ? 'Desktop limits per message' : 'Limits per message'}</h4>
+      <div className="fields">
+        {(['rounds', 'actions'] as const).map((field) => (
+          <label className="field" key={field}>
+            {field === 'rounds' ? 'Rounds' : 'Actions'}
+            <input
+              name={field}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={Number.MAX_SAFE_INTEGER}
+              placeholder="Unlimited"
+              defaultValue={limits?.[field]}
+              disabled={disabled}
+            />
+          </label>
+        ))}
+      </div>
+      {!paired && (
+        <div className="actions end">
+          <button className="primary" disabled={disabled || !changed}>
+            Save limits
+          </button>
+        </div>
+      )}
+    </form>
+  )
+}
+
 function ProjectUsage() {
-  const { usage, provider } = useEditor()
-  const last = usage.lastTurn
+  const { usage, provider, progress, settings } = useEditor()
+  const current = progress?.apiUsage
+  const turn = current ?? usage.lastTurn
+  const limits = settings.apiEditLimits
   function row(name: string, read: (u: Tokens) => number, part = false) {
     return (
       <tr className={part ? 'subtotal' : undefined}>
         <th scope="row">{name}</th>
         <td>{read(usage).toLocaleString()}</td>
-        {last && <td>{read(last).toLocaleString()}</td>}
+        {turn && <td>{read(turn).toLocaleString()}</td>}
       </tr>
     )
   }
@@ -56,8 +115,8 @@ function ProjectUsage() {
         <thead>
           <tr>
             <th>Tokens</th>
-            <th>Project</th>
-            {last && <th>Last turn</th>}
+            <th>{current ? 'Completed' : 'Project'}</th>
+            {turn && <th>{current ? 'This turn' : 'Last turn'}</th>}
           </tr>
         </thead>
         <tbody>
@@ -71,11 +130,18 @@ function ProjectUsage() {
         {cloud || provider.apiId
           ? 'Totals include usage reported by your provider across requests in each turn. Cached tokens are part of the input total.'
           : 'Codex counts input across model requests within each turn. Cached tokens are included in input.'}
-        {last &&
-          ' The last turn used ' +
-            last.toolCalls +
-            (last.toolCalls === 1 ? ' tool call.' : ' tool calls.')}
+        {current
+          ? ' This turn has used ' +
+            current.rounds.toLocaleString() +
+            (current.rounds === 1 ? ' round and ' : ' rounds and ') +
+            current.toolCalls.toLocaleString() +
+            (current.toolCalls === 1 ? ' action.' : ' actions.')
+          : turn &&
+            ' The last turn used ' +
+              turn.toolCalls +
+              (turn.toolCalls === 1 ? ' tool call.' : ' tool calls.')}
       </p>
+      {(cloud || (!localDesktop && provider.apiId)) && <MessageLimits key={JSON.stringify(limits)} />}
     </>
   )
 }
@@ -434,7 +500,7 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
   const [query, setQuery] = useState('')
   const results = cloud
     ? searchCloudSettings(query, provider.models, catalog)
-    : searchSettings(query, mobile, catalog, provider.models)
+    : searchSettings(query, mobile, catalog, provider.models, !!provider.apiId)
   const current = results.find((item) => item.id === selected) ?? results[0]
   const search = useRef<HTMLInputElement>(null)
   const activeButton = useRef<HTMLButtonElement>(null)

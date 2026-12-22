@@ -40,6 +40,7 @@ export interface DocumentState {
 }
 export interface Preferences {
   tourDone: boolean
+  apiEditLimits?: import('./cloud-provider').ApiEditLimits
   hostAccess?: 'ask' | 'full'
   shareAudio?: boolean
   shareVideo?: boolean
@@ -140,6 +141,7 @@ export interface BriefQuestion {
 }
 export type Progress = {
   label: string
+  apiUsage?: Tokens & { toolCalls: number; rounds: number }
   kind?: 'export'
   fraction?: number
   steerId?: string

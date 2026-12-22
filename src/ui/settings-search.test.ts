@@ -37,6 +37,22 @@ const catalog: ExtensionCatalog = {
   servers: [{ id: 'video', name: 'Studio', description: 'Generate video', enabled: false }],
 }
 
+test('edit limits are searchable on Web and when the desktop host uses an API provider', () => {
+  for (const phrase of ['edit step limit', 'rounds per message', 'unlimited actions']) {
+    assert.deepEqual(
+      searchCloudSettings(phrase).map((item) => item.id),
+      ['usage'],
+    )
+    for (const paired of [true, false]) {
+      assert.deepEqual(searchSettings(phrase, paired), [])
+      assert.deepEqual(
+        searchSettings(phrase, paired, catalog, [], true).map((item) => item.id),
+        ['usage'],
+      )
+    }
+  }
+})
+
 function ids(query: string, mobile = false) {
   return searchSettings(query, mobile, catalog, ['gpt-5.4']).map(({ id }) => id)
 }

@@ -4,7 +4,7 @@ export type ModelContext = { window?: number; output: number }
 export const defaultContext: ModelContext = { output: 4096 }
 export const contextExceeded = 'The request exceeds this model’s context window.'
 export const requestBytes = 6 * 1024 * 1024
-export const assistantRounds = 20
+export const requestMessages = 256
 
 function minimum(...values: unknown[]) {
   const sizes = values.filter((n): n is number => Number.isSafeInteger(n) && Number(n) > 0)

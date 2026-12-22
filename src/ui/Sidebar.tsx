@@ -157,7 +157,9 @@ export function Sidebar() {
           'Analyze the soundtrack, then cut my footage to the music with a clear progression.',
         ],
       ]
-  const total = usage.input + usage.output
+  const current = progress?.apiUsage
+  const tokens = current ?? usage
+  const total = tokens.input + tokens.output
   if (mobile && panel !== 'assistant' && panel !== 'inspector') return null
   return (
     <aside id="sidebar">
@@ -249,12 +251,19 @@ export function Sidebar() {
             )}
           </ChatHistory>
           <Composer key={project.id} {...{ draft, setDraft, input, send }} pending={!!pending} />
-          <div className="usage">
+          <div className="usage" data-live={!!current || undefined}>
             <button
               onClick={() => open({ settings: 'usage' })}
-              title="Project input and output tokens, including cached input"
+              title={
+                current
+                  ? 'Input and output tokens reported this turn, including cached input'
+                  : 'Project input and output tokens, including cached input'
+              }
             >
-              <ChartNoAxesColumn /> {total.toLocaleString()} tokens
+              <ChartNoAxesColumn />
+              <span>
+                {total.toLocaleString()} tokens{current && ' this turn'}
+              </span>
             </button>
             {cloud ? (
               <button onClick={() => open({ settings: 'privacy' })}>Data sharing</button>

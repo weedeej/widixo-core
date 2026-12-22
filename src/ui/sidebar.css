@@ -353,6 +353,12 @@
 }
 .usage button {
   font-size: 11px;
+  min-width: 0;
+}
+.usage button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 .usage button .lucide {
   width: 13px;

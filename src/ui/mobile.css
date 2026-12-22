@@ -864,7 +864,7 @@
   }
 }
 @media (max-height: 459px) {
-  .phone-editor .usage {
+  .phone-editor .usage:not([data-live]) {
     display: none;
   }
   .phone-editor .compose textarea {
