@@ -157,6 +157,8 @@ export interface HostApproval {
   id: string
   title: string
   detail: string
+  /** Only HTTP requests can be remembered. Derived from the validated origin by the host. */
+  httpOriginKey?: string
 }
 export interface DesktopAccountState {
   email?: string

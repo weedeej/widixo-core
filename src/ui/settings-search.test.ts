@@ -41,6 +41,14 @@ function ids(query: string, mobile = false) {
   return searchSettings(query, mobile, catalog, ['gpt-5.4']).map(({ id }) => id)
 }
 
+test('HTTP approval controls are discoverable only on the device that manages grants', () => {
+  for (const phrase of ['clear HTTP approvals', 'allow always']) {
+    assert.equal(searchCloudSettings(phrase)[0].name, 'Data sharing')
+    assert.deepEqual(ids(phrase), ['privacy'])
+    assert.deepEqual(ids(phrase, true), [])
+  }
+})
+
 test('provider sharing choices are searchable on web and desktop, outside paired devices', () => {
   for (const phrase of ['allow video analysis', 'allow audio analysis', 'original file uploads']) {
     assert.equal(searchCloudSettings(phrase)[0].name, 'API provider')

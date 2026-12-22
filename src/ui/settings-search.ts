@@ -97,7 +97,7 @@ const cloudCategories = [
     group: 'Assistant',
     name: 'Data sharing',
     keywords:
-      'privacy prompts context files messages tool results sampled frames footage audio samples video analysis original uploads',
+      'privacy prompts context files messages tool results sampled frames footage audio samples video analysis original uploads clear http approvals allow always',
   },
   {
     id: 'skills',
@@ -194,7 +194,8 @@ export function searchSettings(
       keywords += ' OpenRouter custom endpoint api key'
       if (!mobile) keywords += ' allow video analysis audio original file uploads'
     }
-    if (!mobile && id === 'privacy') keywords += ' share audio samples original videos'
+    if (!mobile && id === 'privacy')
+      keywords += ' share audio samples original videos clear http approvals allow always'
     if (id === 'devices')
       keywords += mobile
         ? ' mobile companion'

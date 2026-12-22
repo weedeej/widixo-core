@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Tokens } from '../shared/bridge'
-import { mobile, useEditor } from './editor'
+import { invoke, mobile, useEditor } from './editor'
 import { AppearanceSettings } from './Appearance'
 import { CompanionSettings } from './CompanionSettings'
 import { canRequestNotifications, requestNotifications } from './notifications'
@@ -152,6 +152,26 @@ function AssistantSettings() {
       {!mobile && !localDesktop && provider.accountProviders && <CloudProviderSettings />}
       {mobile && provider.apiId && <p>Manage API providers on the paired desktop.</p>}
     </>
+  )
+}
+
+function ClearHttpApprovals() {
+  const { notify, progress } = useEditor()
+  const [state, setState] = useState<'idle' | 'clearing' | 'cleared'>('idle')
+  async function clear() {
+    setState('clearing')
+    try {
+      await invoke('clear_http_approvals')
+      setState('cleared')
+    } catch {
+      notify('Could not clear HTTP approvals.')
+      setState('idle')
+    }
+  }
+  return (
+    <button type="button" className="btn" disabled={!!progress || state !== 'idle'} onClick={clear}>
+      {state === 'cleared' ? 'HTTP approvals cleared' : 'Clear HTTP approvals'}
+    </button>
   )
 }
 
@@ -361,9 +381,15 @@ const icons = {
 
 function Section({ id, filter }: { id: SettingsCategory; filter: string }) {
   if (id === 'appearance') return <AppearanceSettings />
+  if (id === 'privacy')
+    return (
+      <>
+        {cloud ? <CloudPrivacy /> : <DataSharing />}
+        {(cloud || !mobile) && <ClearHttpApprovals />}
+      </>
+    )
   if (cloud && id !== 'skills') {
     if (id === 'usage') return <ProjectUsage />
-    if (id === 'privacy') return <CloudPrivacy />
     if (id === 'workspace') return <CloudWorkspaceSettings />
     return <CloudProviderSettings />
   }
@@ -372,8 +398,6 @@ function Section({ id, filter }: { id: SettingsCategory; filter: string }) {
       return <AssistantSettings />
     case 'usage':
       return <Usage />
-    case 'privacy':
-      return <DataSharing />
     case 'skills':
       return (
         <>

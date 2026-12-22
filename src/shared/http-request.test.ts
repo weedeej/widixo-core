@@ -9,6 +9,35 @@ const approve = async () => true
 const noReview = async () => assert.fail('An invalid request reached approval')
 const noSend = async () => assert.fail('A request left the editor')
 
+test('remembered approval covers only the displayed origin across paths, queries, payloads and methods', async (t) => {
+  async function review(url: string, method = 'GET') {
+    let key = ''
+    await assert.rejects(
+      executeHttpRequest(
+        { method, url, body: method === 'POST' ? 'new body' : undefined },
+        t.signal,
+        async ({ detail, httpOriginKey }) => {
+          assert.ok(
+            detail.startsWith('“Allow always” covers any request to ' + new URL(url).origin + '\n'),
+          )
+          assert.ok(httpOriginKey && /^[a-f0-9]{64}$/.test(httpOriginKey))
+          key = httpOriginKey
+          return false
+        },
+        noSend,
+      ),
+      /declined/,
+    )
+    return key
+  }
+  const approved = await review('https://EXAMPLE.org:443/status')
+  assert.equal(await review('https://example.org/hook?next=1', 'POST'), approved)
+  assert.notEqual(await review('http://example.org/status'), approved)
+  assert.notEqual(await review('https://example.org:8080/status'), approved)
+  assert.notEqual(await review('https://child.example.org/status'), approved)
+  assert.notEqual(await review('https://example.org.evil.test/status'), approved)
+})
+
 test('a reviewed JSON POST sends the displayed payload once and returns an HTTP error response', async (t) => {
   const received: unknown[] = []
   const server = createServer(async (req, res) => {
