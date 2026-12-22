@@ -1,10 +1,11 @@
 import type { Message } from '../../shared/bridge'
+import { httpMessages } from '../../shared/http-request'
 
 export type Turn = 'assistant' | 'template' | 'revision' | 'extract'
 // Older project files contain plain messages without any turn markers.
 export type ProjectMessage = Message & { origin?: Turn; opensDraft?: boolean }
 
-export type Dialogue = Pick<Message, 'role' | 'text'>[]
+export type Dialogue = (Pick<Message, 'role' | 'text'> & { httpStatus?: string })[]
 export interface ConversationMemory {
   scope: string
   through: number
@@ -123,9 +124,29 @@ export function priorDialogue(messages: ProjectMessage[], turn: Turn) {
   // gives the go-ahead. Preserve those when the new draft starts in chat.
   const draft = messages.findLastIndex((m) => m.opensDraft)
   const start = turn === 'revision' && messages[draft]?.origin === 'template' ? draft : 0
-  const dialogue = messages.slice(start).filter((m) => {
-    if (turn === 'template') return request(m) && (!m.origin || m.origin === 'assistant')
-    return request(m) || (m.role === 'assistant' && !m.compacted && m.origin !== 'extract')
-  })
-  return dialogue.map(({ role, text }) => ({ role, text }))
+  const dialogue: Dialogue = messages
+    .slice(start)
+    .filter((m) => {
+      if (turn === 'template') return request(m) && (!m.origin || m.origin === 'assistant')
+      return request(m) || (m.role === 'assistant' && !m.compacted && m.origin !== 'extract')
+    })
+    .map(({ role, text }) => ({ role, text }))
+  // An interrupted edit has no final reply to explain an outstanding request.
+  // Attach a fixed outcome without changing user text, adding transcript rows
+  // or shifting the saved summary's `through` index in older projects.
+  const last = dialogue.at(-1)
+  if (turn !== 'template' && last) {
+    for (let i = messages.length - 1; i >= start; i--) {
+      const m = messages[i]
+      if (m.role === 'assistant' && !m.compacted && m.origin !== 'extract') break
+      if (m.text !== 'http request' || m.detail === httpMessages.blocked) continue
+      if (m.role !== 'error' && !(m.role === 'tool' && m.detail === httpMessages.omitted)) continue
+      const outcome = Object.values(httpMessages).find((message) => message === m.detail)
+      last.httpStatus =
+        (outcome ?? 'A previous HTTP request failed. Check its outcome before retrying.') +
+        ' A request to continue is not permission to retry.'
+      break
+    }
+  }
+  return dialogue
 }

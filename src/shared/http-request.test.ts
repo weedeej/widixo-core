@@ -200,3 +200,102 @@ test('long responses are bounded while streaming and binary data stays out of to
   )
   assert.doesNotMatch(JSON.stringify(binary), /private/)
 })
+
+const speech = {
+  method: 'POST',
+  url: 'https://example.test/tts',
+  headers: [{ name: 'Accept', value: 'audio/wav' }],
+  body: 'Narration',
+}
+const audio = {
+  mediaId: 'narration',
+  kind: 'audio' as const,
+  name: 'Narration.wav',
+  duration: 1,
+  hasAudio: true,
+}
+const wavResponse = (status = 200) =>
+  new Response('private audio bytes', { status, headers: { 'Content-Type': 'Audio/WAV; rate=44100' } })
+
+test('a Desktop WAV response becomes local Media while other hosts omit the bytes', async (t) => {
+  const review: string[] = []
+  const confirm = async ({ detail }: { detail: string }) => {
+    review.push(detail)
+    return true
+  }
+  const desktop = await executeHttpRequest(speech, t.signal, confirm, async () => wavResponse(), {
+    mediaTimeout: 15 * 60_000,
+    async importWav(response) {
+      assert.equal(await response.text(), 'private audio bytes')
+      return { ...audio, path: 'private folder' }
+    },
+  })
+  assert.deepEqual(desktop.data, { status: 200, ok: true, contentType: 'audio/wav', ...audio })
+  assert.match(review[0], /WAV.*Media/)
+  const web = await executeHttpRequest(speech, t.signal, confirm, async () => wavResponse())
+  assert.deepEqual(web.data, {
+    status: 200,
+    ok: true,
+    contentType: 'audio/wav',
+    omitted: 'Non-text response',
+  })
+  assert.doesNotMatch(review[1], /WAV.*Media/)
+})
+
+test('unsuccessful or partial WAV responses never add Media and import errors stay private', async (t) => {
+  const imported: number[] = []
+  const host = {
+    mediaTimeout: 15 * 60_000,
+    async importWav(response: Response) {
+      imported.push(response.status)
+      throw new Error('private server diagnostic')
+    },
+  }
+  const attempt = (status: number) =>
+    executeHttpRequest(speech, t.signal, approve, async () => wavResponse(status), host)
+  const error = await attempt(503)
+  assert.deepEqual(error.data, {
+    status: 503,
+    ok: false,
+    contentType: 'audio/wav',
+    omitted: 'Non-text response',
+  })
+  for (const status of [206, 200]) {
+    await assert.rejects(attempt(status), (error: Error) => {
+      assert.match(error.message, /could not import.*WAV/)
+      assert.doesNotMatch(error.message, /private/)
+      return true
+    })
+  }
+  assert.deepEqual(imported, [200])
+})
+
+test('only an explicit Desktop WAV request uses the host media timeout and Stop still cancels import', async (t) => {
+  const turn = new AbortController()
+  const host = {
+    mediaTimeout: 0,
+    async importWav(_response: Response, signal: AbortSignal) {
+      turn.abort()
+      signal.throwIfAborted()
+      return audio
+    },
+  }
+  const text = async (_url: string, init: RequestInit) => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    init.signal?.throwIfAborted()
+    return new Response('ready')
+  }
+  await assert.rejects(
+    executeHttpRequest(speech, t.signal, approve, text, host),
+    /timed out.*may have reached/,
+  )
+  await executeHttpRequest(request, t.signal, approve, text, host)
+  await executeHttpRequest(speech, t.signal, approve, text)
+  await assert.rejects(
+    executeHttpRequest(speech, turn.signal, approve, async () => wavResponse(), {
+      ...host,
+      mediaTimeout: 15 * 60_000,
+    }),
+    { name: 'AbortError' },
+  )
+})

@@ -1,4 +1,5 @@
 import type { Message } from '../shared/bridge'
+import { httpMessages } from '../shared/http-request'
 import type { Project } from '../shared/model'
 import { chatError, chatText } from './chatText'
 
@@ -141,8 +142,17 @@ export function describeCall(message: Message, project: Project) {
   )
   const key = tool.replaceAll(' ', '_')
   if (Object.hasOwn(productionSteps, key)) {
+    // Saved projects can contain arbitrary diagnostics. Show only known HTTP outcomes.
+    if (key === 'http_request') {
+      if (message.role === 'tool')
+        return message.detail === httpMessages.omitted ? httpMessages.omitted : ''
+      if (message.detail === httpMessages.declined)
+        return 'The HTTP request was declined. Nothing was sent.'
+      return (
+        Object.values(httpMessages).find((value) => message.detail === value) ?? productionSteps[key][1]
+      )
+    }
     if (message.role === 'error') return productionSteps[key][1]
-    if (key === 'http_request') return ''
     const { activity, reviews, total } = fields(detail.result)
     if (typeof activity === 'string' && !/[\r\n`{}]/.test(activity)) return words(activity)
     if (key === 'consult_specialists') return count(reviews, 'review')

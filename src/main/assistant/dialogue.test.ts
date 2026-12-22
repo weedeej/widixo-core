@@ -74,3 +74,31 @@ test('failed compaction keeps the transcript and never reports success', async (
   assert.equal(store.messages.length, 2)
   assert.equal(store.messages[0].text, 'Opening scene. '.repeat(200))
 })
+
+test('an interrupted HTTP action preserves existing summary boundaries and omits private error details', async () => {
+  const open = project()
+  const store = open()
+  store.beginTurn('Create a narrated tutorial. '.repeat(200))
+  await store.contextFor(store.beginTurn('Generate narration.'), {
+    budget: 400,
+    summarize: async () => 'Tutorial with narration.',
+  })
+  store.log({ role: 'assistant', text: 'Preparing the narration.' })
+  store.log({
+    role: 'error',
+    text: 'http request',
+    detail: 'Failed at https://example.test/private with secret response text',
+  })
+  store.log({ role: 'error', text: 'Stopped' })
+  const resumed = open()
+  const context = await resumed.contextFor(resumed.beginTurn('Continue'), {
+    summarize: async () => assert.fail('Keep the existing summary'),
+  })
+  assert.match(context[0].text, /Tutorial with narration/)
+  assert.deepEqual(
+    context.slice(1).map((entry) => entry.text),
+    ['Generate narration.', 'Preparing the narration.'],
+  )
+  assert.match(context.at(-1)?.httpStatus ?? '', /previous HTTP request failed/i)
+  assert.doesNotMatch(JSON.stringify(context), /example.test|secret response/)
+})

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { directionSchema } from '../../../shared/direction'
 import { editSchemas } from '../../../shared/edit'
 import { toolDefinitions, type ToolCatalog } from '../../../shared/editor-tools'
+import { desktopHttpRequestTool } from '../../../shared/http-request'
 import { dynamicTools } from './catalog'
 import { readResultTool } from '../results'
 
@@ -106,7 +107,7 @@ export const workers = {
 
 export const approval = {
   description:
-    'Only on an explicit user request, ask to apply the cut reviewed before this turn. Call alone.',
+    'Only on an explicit user request, apply the cut reviewed before this turn. Call alone. The editor handles any required confirmation.',
   schema: z.strictObject({}),
 }
 
@@ -119,6 +120,7 @@ export function availableTools(
   canApply = false,
   compositionTools?: ToolCatalog,
   httpRequests = false,
+  httpWavImport = false,
 ) {
   // Only a host adapter may enable composition actions. Keep project scripts,
   // package installation and general-purpose process tools out of this API.
@@ -158,7 +160,8 @@ export function availableTools(
     type: 'function',
     function: {
       name,
-      description,
+      description:
+        name === 'http_request' && httpWavImport ? desktopHttpRequestTool.description : description,
       parameters: extract && name === 'set_direction' ? z.toJSONSchema(directionSchema) : inputSchema,
     },
   }))

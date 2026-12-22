@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createElement, type ContextType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Message } from '../shared/bridge'
+import { httpMessages } from '../shared/http-request'
 import type { Project } from '../shared/model'
 import { activityLabel, describeCall, groupMessages, progressLabel } from './chatActivity'
 import { chatError, chatReply, chatText } from './chatText'
@@ -68,6 +69,28 @@ test('URL imports show the activity without exposing signed links or raw errors'
     describeCall({ ...item, role: 'error', detail: 'Download failed for ' + url }, project),
     'Unable to import media from this URL.',
   )
+})
+
+test('HTTP activity distinguishes unreadable responses and declined requests without exposing private details', () => {
+  const failed = (detail: string) =>
+    describeCall({ role: 'error', text: 'http request', detail }, project)
+  const uncertain =
+    'Could not read the HTTP response. The request may have reached the server. Check before retrying.'
+  const declined = 'HTTP request declined. Do not retry.'
+  assert.match(failed(uncertain), /may have reached the server/i)
+  assert.match(failed(declined), /declined.*nothing was sent/i)
+  assert.match(failed(httpMessages.blocked), /blocked.*repeated HTTP request/i)
+  assert.match(failed(httpMessages.unsuccessful), /unsuccessful HTTP status/i)
+  assert.match(failed(httpMessages.timedOut), /timed out.*may have reached the server/i)
+  assert.match(failed(httpMessages.importFailed), /could not import.*WAV.*no media was added/i)
+  assert.match(
+    describeCall({ role: 'tool', text: 'http request', detail: httpMessages.omitted }, project),
+    /no file was saved/i,
+  )
+  const secret = 'https://example.test/private?token=secret'
+  for (const detail of [secret, uncertain + ' ' + secret, JSON.stringify({ activity: secret })])
+    assert.equal(failed(detail), 'The HTTP request did not finish.')
+  assert.equal(describeCall(tool('http_request', { url: secret }, { activity: secret }), project), '')
 })
 
 test('live and saved analysis labels preserve the filename, method and inspection times', async (t) => {
