@@ -1,6 +1,6 @@
 {
   "name": "@widixo/core",
-  "version": "0.10.20",
+  "version": "0.10.21",
   "description": "Shared timeline, creative direction, audio synthesis, scene layout and editor UI for Widixo",
   "private": true,
   "license": "MIT",
@@ -48,6 +48,7 @@
     "./shared/edit/validation": "./src/shared/edit/validation.ts",
     "./shared/editor-tools": "./src/shared/editor-tools.ts",
     "./shared/extensions": "./src/shared/extensions.ts",
+    "./shared/http-request": "./src/shared/http-request.ts",
     "./shared/model": "./src/shared/model.ts",
     "./shared/music": "./src/shared/music.ts",
     "./shared/perception/audio": "./src/shared/perception/audio.ts",

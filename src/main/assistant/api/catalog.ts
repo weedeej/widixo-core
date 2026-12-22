@@ -10,6 +10,7 @@ import {
   type ToolCatalog,
 } from '../../../shared/editor-tools'
 import type { Command, Media } from '../../../shared/model'
+import { httpRequestTool } from '../../../shared/http-request'
 import { contextTools, type SourceContext } from '../../../shared/perception/context'
 import { covered } from '../../../shared/perception/coverage'
 import type { ProductionSession } from '../../../shared/production-session'
@@ -37,6 +38,7 @@ export interface ApiTools {
 
 export const catalog: ToolCatalog = {
   ...editorTools,
+  http_request: httpRequestTool,
   ...discoveryTools,
   detect_scenes: tool('Estimate visual cuts in source seconds.', { mediaId: z.string().min(1) }),
   analyze_motion: tool('Estimate visual motion over time.', { mediaId: z.string().min(1) }),

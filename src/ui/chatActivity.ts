@@ -62,6 +62,7 @@ const volume = (n: unknown) => (n === 0 ? 'Muted' : percent(n))
 // Keep command arguments, logs, script text and specialist prompts out of the
 // conversation even when a task fails or an older detail was truncated.
 const productionSteps: Record<string, [label: string, failure: string]> = {
+  http_request: ['Send HTTP request', 'The HTTP request did not finish.'],
   mcp_tool: ['Use connected tool', 'The connected tool could not complete this request.'],
   open_extension: ['Load extension', 'The selected extension is unavailable.'],
   workshop_status: ['Check production workspace', 'Check Node.js and npm on your desktop.'],
@@ -141,6 +142,7 @@ export function describeCall(message: Message, project: Project) {
   const key = tool.replaceAll(' ', '_')
   if (Object.hasOwn(productionSteps, key)) {
     if (message.role === 'error') return productionSteps[key][1]
+    if (key === 'http_request') return ''
     const { activity, reviews, total } = fields(detail.result)
     if (typeof activity === 'string' && !/[\r\n`{}]/.test(activity)) return words(activity)
     if (key === 'consult_specialists') return count(reviews, 'review')

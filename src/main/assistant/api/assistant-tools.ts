@@ -5,8 +5,8 @@ import { toolDefinitions, type ToolCatalog } from '../../../shared/editor-tools'
 import { dynamicTools } from './catalog'
 import { readResultTool } from '../results'
 
-// Expose the timeline language and a closed list of media operations. The
-// desktop catalog also contains processes, networking and external agents.
+// Expose the timeline language and a closed list of media operations.
+// Each host must explicitly enable support for reviewed HTTP requests.
 const allowed = new Set([
   ...Object.keys(editSchemas),
   'inspect_media',
@@ -118,6 +118,7 @@ export function availableTools(
   video = false,
   canApply = false,
   compositionTools?: ToolCatalog,
+  httpRequests = false,
 ) {
   // Only a host adapter may enable composition actions. Keep project scripts,
   // package installation and general-purpose process tools out of this API.
@@ -131,7 +132,9 @@ export function availableTools(
   const tools = dynamicTools(extract).filter(
     ({ name }) =>
       !overridden.has(name) &&
-      (allowed.has(name) || (name === 'inspect_audio' && audio)) &&
+      (allowed.has(name) ||
+        (name === 'inspect_audio' && audio) ||
+        (name === 'http_request' && httpRequests)) &&
       (vision ||
         !needsVision.has(name) ||
         (video && (name === 'inspect_ranges' || name === 'record_context'))),

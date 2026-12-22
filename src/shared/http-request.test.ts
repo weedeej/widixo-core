@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { test } from 'node:test'
+import { executeHttpRequest } from './http-request'
+
+const request = { method: 'GET', url: 'https://example.org/status' }
+const approve = async () => true
+const noReview = async () => assert.fail('An invalid request reached approval')
+const noSend = async () => assert.fail('A request left the editor')
+
+test('a reviewed JSON POST sends the displayed payload once and returns an HTTP error response', async (t) => {
+  const received: unknown[] = []
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    received.push([req.method, req.url, req.headers['content-type'], body])
+    res.writeHead(409, { 'content-type': 'application/json; charset=utf-8', 'set-cookie': 'private' })
+    res.end('{"error":"duplicate"}')
+  })
+  server.listen(0, '127.0.0.1')
+  t.after(() => {
+    server.close()
+  })
+  await once(server, 'listening')
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const url = 'http://127.0.0.1:' + address.port + '/hook?source=editor'
+  const body = '{"name":"剪輯"}'
+  const args = {
+    method: 'POST',
+    url,
+    headers: [{ name: 'Content-Type', value: 'application/json' }],
+    body,
+  }
+  const result = await executeHttpRequest(args, t.signal, async ({ detail }) => {
+    assert.deepEqual(received, [])
+    assert.match(detail, /without encryption/)
+    assert.match(detail, /assistant provider/)
+    assert.ok(detail.includes('POST ' + url + '\ncontent-type: application/json\n\n' + body))
+    args.body = 'A replacement must not be sent'
+    return true
+  })
+  assert.deepEqual(received, [['POST', '/hook?source=editor', 'application/json', body]])
+  assert.deepEqual(result.data, {
+    status: 409,
+    ok: false,
+    contentType: 'application/json',
+    body: '{"error":"duplicate"}',
+    truncated: false,
+  })
+})
+
+test('each request can be declined or cancelled before any network activity', async (t) => {
+  const args = { method: 'PATCH', url: 'https://192.168.1.3/hook', body: 'one\u202etwo' }
+  await assert.rejects(
+    executeHttpRequest(
+      args,
+      t.signal,
+      async ({ detail }) => {
+        assert.ok(detail.includes('one\\u202etwo'))
+        assert.ok(!detail.includes('\u202e'))
+        return false
+      },
+      noSend,
+    ),
+    /declined/,
+  )
+  const turn = new AbortController()
+  await assert.rejects(
+    executeHttpRequest(
+      args,
+      turn.signal,
+      async () => {
+        turn.abort()
+        return true
+      },
+      noSend,
+    ),
+    { name: 'AbortError' },
+  )
+  await assert.rejects(executeHttpRequest(args, turn.signal, noReview, noSend), { name: 'AbortError' })
+})
+
+test('unsafe targets, credentials, ambiguous URLs and invalid request options never reach review', async (t) => {
+  for (const url of [
+    'ftp://example.org',
+    'https://example.org@attacker.example',
+    'https://user:pass@example.org',
+    'https://example.org/?api_key=secret',
+    'https://example.org/#fragment',
+    'https://example.org\\@other.example/',
+    'https://example.org\n',
+    'https://%65xample.org/',
+    'http://127.1',
+    'http://0x7f000001/',
+    'http://169.254.169.254/',
+    'http://100.100.100.200/',
+    'http://168.63.129.16/',
+    'http://[::ffff:169.254.169.254]/',
+    'http://[fe80::1]/',
+    'http://[fd00:0ec2::254]/',
+    'http://metadata.google.internal./',
+  ]) {
+    await assert.rejects(executeHttpRequest({ ...request, url }, t.signal, noReview, noSend), /URL/, url)
+  }
+  for (const invalid of [
+    { method: 'TRACE' },
+    { body: 'Get with body' },
+    { credentials: 'include' },
+    { headers: [{ name: 'Authorization', value: 'private' }] },
+    { headers: [{ name: 'Cookie', value: 'private' }] },
+    { headers: [{ name: 'X-Api-Key', value: 'private' }] },
+    { headers: [{ name: 'Accept', value: 'application/json\nCookie: private' }] },
+    {
+      headers: [
+        { name: 'Accept', value: 'a' },
+        { name: 'ACCEPT', value: 'b' },
+      ],
+    },
+  ]) {
+    await assert.rejects(
+      executeHttpRequest({ ...request, ...invalid }, t.signal, noReview, noSend),
+      /HTTP|body/,
+    )
+  }
+})
+
+test('redirects and transport diagnostics stay private and a failed request is never repeated', async (t) => {
+  const attempts: RequestInit[] = []
+  const send = async (_url: string, init: RequestInit) => {
+    attempts.push(init)
+    throw new Error('private diagnostic')
+  }
+  await assert.rejects(executeHttpRequest(request, t.signal, approve, send), (error: Error) => {
+    assert.doesNotMatch(error.message, /private/)
+    assert.match(error.message, /may have reached the server/)
+    return true
+  })
+  assert.equal(attempts.length, 1)
+  assert.equal(attempts[0].redirect, 'error')
+  assert.equal(attempts[0].credentials, 'omit')
+  assert.equal(attempts[0].mode, 'cors')
+  assert.equal(attempts[0].referrerPolicy, 'no-referrer')
+})
+
+test('long responses are bounded while streaming and binary data stays out of tool output', async (t) => {
+  let stopped = false
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new TextEncoder().encode('x'.repeat(64000)))
+    },
+    cancel() {
+      stopped = true
+    },
+  })
+  const { data } = await executeHttpRequest(request, t.signal, approve, async () => new Response(stream))
+  assert.ok(stopped)
+  assert.deepEqual(data, {
+    status: 200,
+    ok: true,
+    contentType: '',
+    body: 'x'.repeat(22000),
+    truncated: true,
+  })
+  const binary = await executeHttpRequest(
+    request,
+    t.signal,
+    approve,
+    async () => new Response('private', { headers: { 'Content-Type': 'application/octet-stream' } }),
+  )
+  assert.doesNotMatch(JSON.stringify(binary), /private/)
+})
