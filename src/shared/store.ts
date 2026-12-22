@@ -1,7 +1,13 @@
 import { validateTimeline } from './edit'
 import type { Media, Project, Timeline } from './model'
 import { clipMediaIds } from './model'
-import { candid, assertReusable, directionSchema, type CreativeTemplate } from './direction'
+import {
+  candid,
+  assertReusable,
+  directionSchema,
+  requiredLibrariesSchema,
+  type CreativeTemplate,
+} from './direction'
 import { validateDraft, type StoryDraft } from './production'
 import { isConversationMessage } from './bridge'
 import type { AgentTarget, Message, Preferences, Usage, Workspace } from './bridge'
@@ -367,12 +373,18 @@ export class Store {
     if (input.id && (!current || current.version !== input.version || current.id === candid.id))
       throw new Error('Save a copy or reopen the latest template.')
     const direction = directionSchema.parse(input.direction)
+    // An edit from a client without the library picker leaves the existing pins intact.
+    // An explicit empty list removes them.
+    const requiredLibraries = requiredLibrariesSchema.parse(
+      input.requiredLibraries ?? current?.requiredLibraries ?? [],
+    )
     assertReusable(this.project, [input.name, ...Object.values(direction)])
     const saved = {
       id: current?.id ?? crypto.randomUUID(),
       version: (current?.version ?? 0) + 1,
       name: input.name,
       direction,
+      ...(requiredLibraries.length && { requiredLibraries }),
     }
     this.update({
       directions: [saved, ...(this.library.directions ?? []).filter((t) => t.id !== saved.id)],

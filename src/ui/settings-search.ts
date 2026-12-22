@@ -40,6 +40,13 @@ const categories = [
     name: 'MCP servers',
     keywords: 'model context protocol connections tools integrations plugins providers',
   },
+  {
+    id: 'libraries',
+    group: 'Extensions',
+    name: 'UI Libraries',
+    keywords:
+      'library npm registry package version install uninstall remove enable disable animation remotion',
+  },
   appearance,
   {
     id: 'workspace',
@@ -121,12 +128,19 @@ function words(text: string) {
 
 export function matchesSettingsFilter(
   filter: string,
-  item: { id: string; name: string; description: string; source?: string; category?: string },
+  item: {
+    id?: string
+    name: string
+    description?: string
+    source?: string
+    category?: string
+    version?: string
+  },
 ) {
   if (!filter.trim()) return true
-  const text = words([item.name, item.id, item.description, item.source, item.category].join(' ')).join(
-    ' ',
-  )
+  const text = words(
+    [item.name, item.id, item.description, item.source, item.category, item.version].join(' '),
+  ).join(' ')
   return words(filter).every((term) => text.includes(term))
 }
 
@@ -141,7 +155,14 @@ function matchingCategory(
 ) {
   const text = words([group, name, keywords, ...(id === 'assistant' ? models : [])].join(' ')).join(' ')
   const filter = terms.filter((term) => !text.includes(term)).join(' ')
-  const items = id === 'skills' ? catalog?.skills : id === 'mcp' ? catalog?.servers : undefined
+  const items =
+    id === 'skills'
+      ? catalog?.skills
+      : id === 'mcp'
+        ? catalog?.servers
+        : id === 'libraries'
+          ? catalog?.libraries
+          : undefined
   if (filter && !items?.some((item) => matchesSettingsFilter(filter, item))) return []
   return [{ id, group, name, filter }]
 }
@@ -162,6 +183,7 @@ export function searchSettings(
   const terms = words(query)
   return categories.flatMap((category) => {
     const { id, group } = category
+    if (id === 'libraries' && !catalog?.libraries) return []
     let name: string = category.name
     let keywords: string = category.keywords
     if (mobile && id === 'updates') return []

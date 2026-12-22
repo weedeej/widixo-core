@@ -7,6 +7,7 @@ import {
   LockOpen,
   Pencil,
   Play,
+  Puzzle,
   Sparkles,
   Trash2,
   WandSparkles,
@@ -14,16 +15,21 @@ import {
 import { asset } from '../shared/bridge'
 import {
   captureDirection,
+  captureLibraries,
   candid,
   fields,
+  requiredLibrariesSchema,
   type CreativeTemplate,
   type Direction,
 } from '../shared/direction'
+import type { LibraryItem, LibraryRequirement } from '../shared/extensions'
 import { durationOf, type Media } from '../shared/model'
-import { scenes, type ShotEvidence } from '../shared/production'
+import { scenes, unmetLibraries, type ShotEvidence } from '../shared/production'
 import { sourceTime } from '../shared/edit/timing'
 import { mobile, stamp, clock, useEditor } from './editor'
 import { cloud } from './cloud-mode'
+import { useCatalog } from './useCatalog'
+import { LibraryVersion } from './LibraryVersion'
 import './production.css'
 
 export function StoryLink() {
@@ -68,6 +74,79 @@ function Rules({ value, change }: { value: Direction; change?: (d: Direction) =>
   )
 }
 
+function LibraryRequirements({
+  libraries,
+  value,
+  change,
+}: {
+  libraries: LibraryItem[]
+  value: LibraryRequirement[]
+  change: (value: LibraryRequirement[]) => void
+}) {
+  const available = libraries.filter((lib) => !value.some((req) => req.name === lib.name))
+  const validation = requiredLibrariesSchema.safeParse(value)
+  function update(index: number, item: LibraryRequirement) {
+    change(value.map((req, i) => (i === index ? item : req)))
+  }
+  return (
+    <div className="field template-requirements">
+      Required UI libraries
+      {value.map((item, index) => (
+        <div className="fields" key={index}>
+          <input
+            aria-label={'Package name ' + (index + 1)}
+            placeholder="Package name"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={item.name}
+            onChange={(e) => {
+              const name = e.target.value.trim()
+              if (name !== item.name)
+                update(index, {
+                  name,
+                  version: libraries.find((lib) => lib.name === name)?.version ?? '',
+                })
+            }}
+          />
+          <LibraryVersion
+            key={item.name}
+            name={item.name}
+            label={'Version for ' + (item.name || 'package ' + (index + 1))}
+            value={item.version}
+            change={(version) => update(index, { ...item, version })}
+          />
+          <button
+            className="icon"
+            aria-label={'Remove requirement ' + (item.name || index + 1)}
+            onClick={() => change(value.filter((_, i) => i !== index))}
+          >
+            <Trash2 />
+          </button>
+        </div>
+      ))}
+      {!validation.success && <span role="alert">{validation.error.issues[0].message}</span>}
+      <select
+        aria-label="Add UI library"
+        value=""
+        onChange={(e) => {
+          const item = available.find((lib) => lib.name === e.target.value)
+          change([...value, { name: item?.name ?? '', version: item?.version ?? '' }])
+        }}
+      >
+        <option value="" disabled>
+          Add UI library…
+        </option>
+        {available.map((lib) => (
+          <option key={lib.name} value={lib.name}>
+            {lib.name}@{lib.version}
+          </option>
+        ))}
+        <option value=":custom">Other package…</option>
+      </select>
+    </div>
+  )
+}
+
 export function Creative({ template: t }: { template?: CreativeTemplate }) {
   const { open, project, missing, run, notify, provider, setPanel, progress, story, mediaSelection } =
     useEditor()
@@ -76,6 +155,13 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
   const [confirm, remove] = useState(false)
   const [name, setName] = useState(t?.name ?? '')
   const [direction, change] = useState(() => t?.direction ?? captureDirection(project.timeline))
+  const { catalog } = useCatalog()
+  const libraries = cloud ? undefined : catalog.libraries
+  const [requirements, setRequirements] = useState(() =>
+    t ? (t.requiredLibraries ?? []) : captureLibraries(project),
+  )
+  const invalidRequirements = !!libraries && !requiredLibrariesSchema.safeParse(requirements).success
+  const unmet = unmetLibraries(requirements, libraries ?? [])
   const [instructions, setInstructions] = useState('')
   const available = project.media.filter((m) => !missing.includes(m.id))
   const [ids, choose] = useState(() =>
@@ -88,6 +174,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
         ...(!copy && canWrite ? { id: t.id, version: t.version } : {}),
         name: name.trim(),
         direction,
+        ...(libraries && { requiredLibraries: requirements }),
       })
     ) {
       open()
@@ -111,8 +198,13 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
           {!t && !project.timeline.direction
             ? 'These suggestions use measurable patterns in the cut. Add the story choices you want to keep. '
             : ''}
-          Only these rules and the name are shared across projects.
+          {libraries
+            ? 'The name, rules and required libraries are shared across projects.'
+            : 'Only these rules and the name are shared across projects.'}
         </p>
+        {libraries && (
+          <LibraryRequirements libraries={libraries} value={requirements} change={setRequirements} />
+        )}
         {!t && !!project.timeline.clips.length && (
           <div className="actions wrap">
             <button
@@ -154,13 +246,22 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
         <Rules value={direction} change={suggesting ? undefined : change} />
         <div className="actions end wrap">
           {canWrite && (
-            <button className="btn" disabled={!name.trim()} onClick={() => save(true)}>
+            <button
+              className="btn"
+              disabled={!name.trim() || invalidRequirements || !!progress}
+              onClick={() => save(true)}
+            >
               Save a copy
             </button>
           )}
           <button
             className="primary"
-            disabled={!name.trim() || Object.values(direction).some((v) => !v.trim()) || !!progress}
+            disabled={
+              !name.trim() ||
+              invalidRequirements ||
+              Object.values(direction).some((v) => !v.trim()) ||
+              !!progress
+            }
             onClick={() => save(false)}
           >
             <Check />
@@ -169,7 +270,10 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
         </div>
       </>
     )
-  const canStart = available.some((m) => ids.includes(m.id) && m.kind !== 'audio')
+  const promptOnly = !!libraries && !ids.length
+  const canStart = promptOnly
+    ? !!instructions.trim()
+    : available.some((m) => ids.includes(m.id) && m.kind !== 'audio')
   function start() {
     if (!provider.connected) {
       open({ settings: 'assistant' })
@@ -180,7 +284,9 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
     setPanel('assistant')
     void run('assist', {
       prompt:
-        'Make a new production rough cut with my selected creative template. Inspect the selected sources, build a fresh storyboard and review the preview. Leave the live timeline unchanged.' +
+        (promptOnly
+          ? 'Create a video from my selected creative template and prompt without imported media. Generate the visuals, build a separate draft and review the preview. Leave the live timeline unchanged.'
+          : 'Make a new production rough cut with my selected creative template. Inspect the selected sources, build a fresh storyboard and review the preview. Leave the live timeline unchanged.') +
         (instructions.trim() ? ' ' + instructions.trim() : ''),
       selection: { templateId: t.id, version: t.version, mediaIds: ids },
     })
@@ -191,50 +297,85 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
         <Sparkles />
         <p>{direction.story}</p>
       </div>
+      {libraries && !!requirements.length && (
+        <div className="field template-requirements">
+          Required UI libraries
+          {requirements.map((item) => {
+            const installed = libraries.find((lib) => lib.name === item.name)
+            return (
+              <div className="info-row" key={item.name}>
+                <span>
+                  {item.name}@{item.version}
+                </span>
+                {!installed ? (
+                  <strong>Not installed</strong>
+                ) : installed.version !== item.version ? (
+                  <strong>Installed {installed.version}</strong>
+                ) : !installed.enabled ? (
+                  <strong>Disabled</strong>
+                ) : (
+                  <Check aria-label="Available" />
+                )}
+              </div>
+            )
+          })}
+          {!!unmet.length && (
+            <button className="btn" onClick={() => open({ settings: 'libraries' })}>
+              <Puzzle /> UI Libraries
+            </button>
+          )}
+        </div>
+      )}
       <details className="prod-details">
         <summary>Creative direction</summary>
         <Rules value={direction} />
       </details>
-      <details className="prod-details">
-        <summary>
-          Selected sources · {ids.length} of {available.length}
-        </summary>
-        <div className="actions">
-          <button className="btn" onClick={() => choose(available.map((m) => m.id))}>
-            All
-          </button>
-          <button className="btn" onClick={() => choose([])}>
-            None
-          </button>
-        </div>
-        <div className="prod-sources">
-          {available.map((m) => (
-            <label key={m.id} className="track-keep">
-              <input
-                type="checkbox"
-                checked={ids.includes(m.id)}
-                onChange={(e) =>
-                  choose(e.target.checked ? [...ids, m.id] : ids.filter((id) => id !== m.id))
-                }
-              />
-              {m.poster ? <img src={asset(m.poster)} alt="" /> : <span>♫</span>}
-              <span>{m.name}</span>
-            </label>
-          ))}
-        </div>
-      </details>
+      {(!libraries || available.length > 0) && (
+        <details className="prod-details">
+          <summary>
+            Selected sources · {ids.length} of {available.length}
+          </summary>
+          <div className="actions">
+            <button className="btn" onClick={() => choose(available.map((m) => m.id))}>
+              All
+            </button>
+            <button className="btn" onClick={() => choose([])}>
+              None
+            </button>
+          </div>
+          <div className="prod-sources">
+            {available.map((m) => (
+              <label key={m.id} className="track-keep">
+                <input
+                  type="checkbox"
+                  checked={ids.includes(m.id)}
+                  onChange={(e) =>
+                    choose(e.target.checked ? [...ids, m.id] : ids.filter((id) => id !== m.id))
+                  }
+                />
+                {m.poster ? <img src={asset(m.poster)} alt="" /> : <span>♫</span>}
+                <span>{m.name}</span>
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
       <label className="field">
-        Notes for this project
+        {promptOnly ? 'Prompt' : 'Notes for this project'}
         <textarea
           rows={2}
           maxLength={2200}
-          placeholder="Length, soundtrack, or a moment to include…"
+          placeholder={
+            promptOnly
+              ? 'Describe the video you want to make…'
+              : 'Length, soundtrack, or a moment to include…'
+          }
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
         />
       </label>
       <p>
-        {!canStart
+        {!canStart && !promptOnly
           ? 'Choose at least one available video or photo.'
           : story
             ? 'Review or discard the existing rough cut before starting another.'
@@ -264,10 +405,16 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
             Review draft
           </button>
         ) : (
-          <button className="primary" disabled={!canStart || !!progress} onClick={start}>
+          <button
+            className="primary"
+            disabled={!canStart || !!progress || (!cloud && !!unmet.length)}
+            onClick={start}
+          >
             <WandSparkles />
             {provider.connected
-              ? 'Make rough cut'
+              ? promptOnly
+                ? 'Create from prompt'
+                : 'Make rough cut'
               : cloud || provider.apiId
                 ? 'Connect provider'
                 : 'Connect Codex'}
@@ -417,7 +564,7 @@ export function Storyboard() {
                     {i + 1}. {c.decision?.role ?? 'Shot'}
                   </strong>
                   <small>
-                    {source?.name}{' '}
+                    {source?.name ?? c.text}{' '}
                     {source?.kind === 'video' &&
                       ' · ' + c.sourceIn.toFixed(2) + '–' + sourceTime(c, c.duration).toFixed(2) + 's'}
                   </small>

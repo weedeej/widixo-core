@@ -9,10 +9,13 @@ export function referenceOptions(project: Project, catalog: ExtensionCatalog): R
   const names = new Map(project.media.map((m) => [m.id, m.name]))
   function add(kind: Reference['kind'], id: string, name: string) {
     const label = name.replace(/\s+/g, ' ').trim().slice(0, 470)
-    if (label && id && id.length <= 160) refs.push({ kind, id, label })
+    if (label && id && id.length <= (kind === 'library' ? 214 : 160)) refs.push({ kind, id, label })
   }
   for (const item of catalog.skills) if (item.enabled) add('skill', item.id, item.name)
   for (const item of catalog.servers) if (item.enabled) add('server', item.id, item.name)
+  // The @ mention marker also supplies the leading @ on scoped npm packages.
+  for (const item of catalog.libraries ?? [])
+    if (item.enabled) add('library', item.name, item.name.replace(/^@/, ''))
   for (const media of project.media) add('media', media.id, media.name)
   for (const clip of [...project.timeline.clips].sort((a, b) => a.start - b.start)) {
     const name = clip.text || names.get(clip.mediaId || '') || (clip.scene ? 'Scene' : clip.track)
@@ -41,6 +44,7 @@ function looksNumeric(label: string) {
 }
 
 export function mention(ref: Reference) {
+  if (ref.kind === 'library' && ref.id === '@' + ref.label && !ref.id.endsWith('.')) return ref.id
   const bare = /^[\p{L}\p{N}_-](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}_-])?$/u.test(ref.label)
   const numericSkill = ref.kind === 'skill' && looksNumeric(ref.label)
   return sign(ref.kind) + (bare && !numericSkill ? ref.label : JSON.stringify(ref.label))
@@ -50,13 +54,18 @@ export function mention(ref: Reference) {
 function tokens(prompt: string) {
   const result = []
   const pattern =
-    /(?:^|[\s([{])([@$])(?:"((?:[^"\\\r\n]|\\["\\])*)"|([\p{L}\p{N}_-](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}_-])?))(?=$|[\s,;!?)\]}…]|\.(?=$|\s)|:(?=$|\s))/gu
+    /(?:^|[\s([{])([@$])(?:"((?:[^"\\\r\n]|\\["\\])*)"|([a-z0-9][a-z0-9._-]*\/[a-z0-9](?:[a-z0-9._-]*[a-z0-9_-])?)|([\p{L}\p{N}_-](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}_-])?))(?=$|[\s,;!?)\]}…]|\.(?=$|\s)|:(?=$|\s))/giu
   for (const match of prompt.matchAll(pattern)) {
-    const [, prefix, quoted, bare] = match
-    if (prefix === '$' && bare && looksNumeric(bare)) continue
-    const label = bare || quoted.replace(/\\(["\\])/g, '$1')
+    const [, prefix, quoted, scoped, bare] = match
+    if (prefix === '$' && (scoped || (bare && looksNumeric(bare)))) continue
+    const label = scoped || bare || quoted.replace(/\\(["\\])/g, '$1')
     const start = match.index + match[0].indexOf(prefix)
-    result.push({ key: prefix + label.toLowerCase(), start, end: match.index + match[0].length })
+    result.push({
+      key: prefix + label.toLowerCase(),
+      scoped: !!scoped,
+      start,
+      end: match.index + match[0].length,
+    })
   }
   return result
 }
@@ -73,7 +82,7 @@ export function draftReferences(prompt: string, options: Reference[], selected: 
   const refs = new Set<Reference>()
   for (const token of tokens(prompt)) {
     const ref = byName.get(token.key)
-    if (ref) refs.add(ref)
+    if (ref && (!token.scoped || ref.kind === 'library')) refs.add(ref)
   }
   return [...refs]
 }
@@ -99,7 +108,7 @@ export function parseReferences(
 
 export function removeMention(prompt: string, ref: Reference) {
   for (const token of tokens(prompt).reverse()) {
-    if (token.key !== key(ref)) continue
+    if (token.key !== key(ref) || (token.scoped && ref.kind !== 'library')) continue
     const before = prompt.slice(0, token.start)
     const after = prompt.slice(token.end)
     prompt = /^[,;!?.:]/.test(after)
@@ -110,8 +119,11 @@ export function removeMention(prompt: string, ref: Reference) {
 }
 
 export type Trigger = { symbol: '/' | '$' | '@'; start: number; end: number; query: string }
-export function triggerAt(prompt: string, caret: number): Trigger | undefined {
-  const match = /(?:^|[\s([{])([/@$])([\p{L}\p{N}_.-]*|"[^"\r\n]*)$/u.exec(prompt.slice(0, caret))
+export function triggerAt(prompt: string, caret: number, libraries = false): Trigger | undefined {
+  const before = prompt.slice(0, caret)
+  const match =
+    /(?:^|[\s([{])([/@$])([\p{L}\p{N}_.-]*|"[^"\r\n]*)$/u.exec(before) ||
+    (libraries && /(?:^|[\s([{])(@)([a-z0-9][a-z0-9._-]*\/[a-z0-9._-]*)$/i.exec(before))
   if (!match || !/^(?:$|[\s,;!?)\]}…]|[.:](?:$|\s))/u.test(prompt.slice(caret))) return
   const symbol = match[1] as Trigger['symbol']
   const raw = match[2]

@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { directionSchema, type CreativeTemplate } from './direction'
+import type { LibraryItem, LibraryRequirement } from './extensions'
 import { clipMediaIds, type Project, type Clip, type Timeline } from './model'
 import { nearestBeat } from './edit/sync'
 import { sourceTime, epsilon } from './edit/timing'
-import { validateTimeline, speed, volume, time, duration, canvas } from './edit/validation'
+import { validateTimeline, speed, volume, time, duration, canvas, title } from './edit/validation'
 
 const id = z.string().min(1)
 const note = z.string().trim().min(1).max(500)
@@ -12,7 +13,17 @@ export const selectionSchema = z.strictObject({
   version: z.int().positive(),
   mediaIds: z.array(id).min(1),
 })
+// The Desktop host can start a production from the prompt alone. An empty
+// selection is an explicit empty pool, never permission to read all media.
+export const desktopSelectionSchema = selectionSchema.extend({ mediaIds: z.array(id) })
 export type Selection = z.infer<typeof selectionSchema>
+
+export function unmetLibraries(required: LibraryRequirement[] | undefined, installed: LibraryItem[]) {
+  return (required ?? []).filter(
+    ({ name, version }) =>
+      !installed.some((item) => item.name === name && item.version === version && item.enabled),
+  )
+}
 
 // These observations belong to one project's sources. They never enter a
 // timeline, renderer or reusable template.
@@ -66,6 +77,20 @@ export const planSchema = z.strictObject({
 })
 export type StoryPlan = z.infer<typeof planSchema>
 
+export const graphicsSchema = planSchema.pick({ templateId: true, canvas: true }).extend({
+  story: planSchema.shape.story.unwrap(),
+  titles: z
+    .array(
+      title.extend({
+        ...shotSchema.pick({ duration: true, role: true, reason: true }).shape,
+        fadeIn: duration.optional(),
+      }),
+    )
+    .min(1)
+    .max(500),
+})
+export type GraphicsPlan = z.infer<typeof graphicsSchema>
+
 export function validateDraft(project: Project, draft: StoryDraft) {
   const errors = validateTimeline({ ...project, timeline: draft.timeline })
   if (errors.length) throw new Error(errors.slice(0, 5).join(' '))
@@ -76,14 +101,43 @@ export function validateDraft(project: Project, draft: StoryDraft) {
 
 export function storyboard(
   project: Project,
-  plan: StoryPlan,
+  plan: StoryPlan | GraphicsPlan,
   template?: CreativeTemplate,
   selection?: Selection,
+  pinned?: Timeline,
 ): StoryDraft {
   const { width, height, fps } = plan.canvas ?? project.timeline
-  const direction = plan.direction ?? template?.direction
+  const direction =
+    pinned?.direction ?? ('direction' in plan ? plan.direction : undefined) ?? template?.direction
   if (!direction) throw new Error('Provide reusable direction or choose a creative template.')
   const timeline: Timeline = { width, height, fps, renderer: 'production', direction, clips: [] }
+  const requirements = pinned ? pinned.requiredLibraries : template?.requiredLibraries
+  if (requirements?.length) timeline.requiredLibraries = requirements
+  const draft = { revision: crypto.randomUUID(), timeline, selection }
+  if ('titles' in plan) {
+    let start = 0
+    let ideal = 0
+    for (const { duration, role, reason, fadeIn, ...style } of plan.titles) {
+      ideal += duration
+      const end = Math.round(ideal * fps) / fps
+      if (end <= start) throw new Error('Each title needs at least one output frame.')
+      timeline.clips.push({
+        ...style,
+        id: crypto.randomUUID(),
+        track: 'title',
+        start,
+        duration: end - start,
+        sourceIn: 0,
+        speed: 1,
+        volume: 0,
+        decision: { role, reason },
+        ...(fadeIn && { transition: { type: 'fade' as const, duration: fadeIn } }),
+      })
+      start = end
+    }
+    validateDraft(project, draft)
+    return draft
+  }
   const bed = plan.music
   const music = bed && project.media.find((m) => m.id === bed.mediaId)
   if (bed && !music?.hasAudio) throw new Error('Choose an available soundtrack with audio.')
@@ -147,23 +201,25 @@ export function storyboard(
       volume: bed.volume ?? 0.8,
     })
   }
-  const draft = { revision: crypto.randomUUID(), timeline, selection }
   validateDraft(project, draft)
   return draft
 }
 
 export function scenes(timeline: Timeline) {
-  return timeline.clips.filter((c) => c.track === 'video').sort((a, b) => a.start - b.start)
+  // Title cards are the scenes of a graphics-only draft. Overlays in a
+  // footage edit still belong to the underlying shots.
+  const track = timeline.clips.some((c) => c.track === 'video') ? 'video' : 'title'
+  return timeline.clips.filter((c) => c.track === track).sort((a, b) => a.start - b.start)
 }
 
 export function shotNotes(timeline: Timeline) {
   return scenes(timeline).map((c) => ({
     clipId: c.id,
-    mediaId: c.mediaId,
+    ...(c.track === 'title'
+      ? { text: c.text, color: c.color, fontSize: c.fontSize, position: c.position }
+      : { mediaId: c.mediaId, sourceIn: c.sourceIn, sourceOut: sourceTime(c, c.duration) }),
     start: c.start,
     duration: c.duration,
-    sourceIn: c.sourceIn,
-    sourceOut: sourceTime(c, c.duration),
     ...c.decision,
   }))
 }

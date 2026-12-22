@@ -88,6 +88,25 @@ test('appearance is searchable on desktop, web and companion', () => {
   }
 })
 
+test('Desktop and paired clients can search UI Libraries by registry, name and installed version', () => {
+  const extensions = {
+    ...catalog,
+    libraries: [{ name: '@studio/icons', version: '1.2.3', enabled: false }],
+  }
+  for (const mobile of [false, true]) {
+    assert.equal(
+      searchSettings('npm registry', mobile, { ...catalog, libraries: [] })[0].name,
+      'UI Libraries',
+    )
+    assert.deepEqual(
+      searchSettings('UI libraries studio icons 1.2.3', mobile, extensions).map((item) => item.id),
+      ['libraries'],
+    )
+    assert.deepEqual(searchSettings('UI libraries', mobile, catalog), [])
+  }
+  assert.deepEqual(searchCloudSettings('UI libraries', [], extensions), [])
+})
+
 test('settings search filters a single matching skill or server and includes disabled entries', () => {
   const [skill] = searchSettings('skills $cafe beat', true, catalog)
   assert.equal(skill.id, 'skills')

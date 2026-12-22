@@ -226,7 +226,9 @@ export function Sidebar() {
                 <p>
                   {project.media.length
                     ? 'Describe the cut you have in mind.'
-                    : 'Import your footage, then describe the edit.'}
+                    : cloud
+                      ? 'Import your footage, then describe the edit.'
+                      : 'Start from a template or import footage.'}
                 </p>
                 <div className="suggestions">
                   {starter.map(([icon, label, text], i) => (

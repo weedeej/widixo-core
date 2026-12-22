@@ -6,6 +6,7 @@ import {
   Film,
   Image,
   Plug,
+  Puzzle,
   Sparkles,
   WandSparkles,
   X,
@@ -131,12 +132,20 @@ export function useSuggestions(
       ]),
     )
     const servers = new Map(catalog.servers.map((item) => [item.id, item.description]))
+    const libraries = new Map(catalog.libraries?.map((item) => [item.name, item.version]))
     const media = new Map(project.media.map((item) => [item.id, item]))
     const clips = new Map(project.timeline.clips.map((item) => [item.id, item]))
     return refs
       .filter((ref) => (ref.kind === 'skill') === (symbol === '$'))
       .map((ref): Suggestion => {
         const name = symbol + ref.label
+        if (ref.kind === 'library')
+          return {
+            ref,
+            name,
+            icon: Puzzle,
+            detail: 'UI library · ' + libraries.get(ref.id),
+          }
         if (ref.kind === 'skill')
           return { ref, name, icon: Sparkles, detail: chatText(skills.get(ref.id) || '') || 'Skill' }
         if (ref.kind === 'server')
@@ -184,6 +193,7 @@ export function ComposerMenu({
   trigger,
   matches,
   active,
+  libraries,
   loading,
   failed,
   choose,
@@ -192,6 +202,7 @@ export function ComposerMenu({
   trigger: Trigger
   matches: Suggestion[]
   active: number
+  libraries: boolean
   loading: boolean
   failed: boolean
   choose: (item: Suggestion) => void
@@ -199,13 +210,19 @@ export function ComposerMenu({
 }) {
   const { open, provider } = useEditor()
   const api = cloud || !!provider.apiId
-  const heading = { '/': 'Commands', $: 'Skills', '@': api ? 'Media and clips' : 'Media, clips & MCP' }
+  const heading = {
+    '/': 'Commands',
+    $: 'Skills',
+    '@': libraries ? 'Media & extensions' : api ? 'Media and clips' : 'Media, clips & MCP',
+  }
   const noResults = {
     '/': 'No matching commands.',
     $: 'No matching skills. Enable skills in Settings.',
-    '@': api
-      ? 'No matches. Try a media name or “clip”.'
-      : 'No matches. Try a media name, “clip” or “MCP”.',
+    '@': libraries
+      ? 'No matching media, clips or extensions.'
+      : api
+        ? 'No matches. Try a media name or “clip”.'
+        : 'No matches. Try a media name, “clip” or “MCP”.',
   }
 
   const menu = useRef<HTMLElement>(null)

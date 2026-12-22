@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { ArrowUp, Film, Plug, Plus, Square, X } from 'lucide-react'
+import { ArrowUp, Film, Plug, Plus, Puzzle, Square, X } from 'lucide-react'
 import type { Reference } from '../shared/extensions'
 import {
   draftReferences,
@@ -27,16 +27,25 @@ const maxLength = 16000
 function CommandButton({
   disabled,
   start,
+  libraries,
 }: {
   disabled: boolean
   start: (symbol: Trigger['symbol']) => void
+  libraries: boolean
 }) {
   const { provider } = useEditor()
   const api = cloud || (!localDesktop && !!provider.apiId)
   const triggers = [
     ['/', 'Commands'],
     ['$', 'Mention a skill'],
-    ['@', api ? 'Mention media or a clip' : 'Mention media, a clip or an MCP server'],
+    [
+      '@',
+      libraries
+        ? 'Mention media, clips or extensions'
+        : api
+          ? 'Mention media or a clip'
+          : 'Mention media, a clip or an MCP server',
+    ],
   ] as const
   const [expanded, expand] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -136,10 +145,7 @@ export function Composer({
   const sources = steering ? [] : mediaSelection
   const selectedClip = steering ? undefined : clip
   const { catalog: available, status, reload } = useCatalog()
-  const catalog = useMemo(
-    () => (api ? { skills: available.skills, servers: [] } : available),
-    [api, available],
-  )
+  const catalog = useMemo(() => (api ? { ...available, servers: [] } : available), [api, available])
   const options = useMemo(() => referenceOptions(project, catalog), [project, catalog])
   const refs = useMemo(() => draftReferences(prompt, options, selected), [prompt, options, selected])
   const [trigger, setTrigger] = useState<Trigger>()
@@ -168,7 +174,7 @@ export function Composer({
     const next = draftReferences(text, options, keep)
     setDraft({ prompt: text, selected: next })
     setIndex(0)
-    const at = suggest ? triggerAt(text, cursor) : undefined
+    const at = suggest ? triggerAt(text, cursor, !!catalog.libraries) : undefined
     setTrigger(at)
   }
   function insert(text: string, cursor: number, suggest = false, picked?: Reference) {
@@ -217,9 +223,9 @@ export function Composer({
     if (status !== 'loaded' && hasMentions(prompt)) {
       if (status === 'failed') void reload()
       return notify(
-        api
+        cloud
           ? 'Loading skills. Check the mentions before sending again.'
-          : 'Loading skills and MCP servers. Check the mentions before sending again.',
+          : 'Loading extensions. Check the mentions before sending again.',
       )
     }
     try {
@@ -235,6 +241,7 @@ export function Composer({
       {trigger && !pending && (
         <ComposerMenu
           {...{ trigger, matches, active, choose }}
+          libraries={!!catalog.libraries}
           loading={status === 'loading'}
           failed={status === 'failed'}
           close={dismiss}
@@ -268,7 +275,9 @@ export function Composer({
               (r) => r.kind === ref.kind && r.id === ref.id && r.label === ref.label,
             )
             const label = (ref.kind === 'skill' ? '$' : '@') + ref.label
-            const name = (ref.kind === 'server' ? 'MCP server ' : '') + label
+            const name =
+              (ref.kind === 'server' ? 'MCP server ' : ref.kind === 'library' ? 'UI library ' : '') +
+              label
             return (
               <button
                 key={label}
@@ -289,6 +298,7 @@ export function Composer({
                     <Plug size={13} /> MCP
                   </>
                 )}
+                {ref.kind === 'library' && <Puzzle size={13} />}
                 <span>{label}</span>
                 <X size={12} />
               </button>
@@ -352,7 +362,7 @@ export function Composer({
         }}
       />
       <div className="composer-toolbar">
-        <CommandButton disabled={pending} start={start} />
+        <CommandButton disabled={pending} start={start} libraries={!!catalog.libraries} />
         {api && provider.connected && provider.defaultModel ? (
           <CloudModelButton mode="session" disabled={pending || !!progress} />
         ) : (

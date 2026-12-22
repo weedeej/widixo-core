@@ -36,6 +36,7 @@ import { PhoneEditor } from './PhoneEditor'
 import { UpdateNotice } from './Updates'
 import { cloud, localDesktop } from './cloud-mode'
 import { ThemeToggle } from './Appearance'
+import { ExtensionsButton } from './Extensions'
 import { initializeTheme } from './theme'
 import './style.css'
 import './mobile.css'
@@ -86,6 +87,7 @@ function Header({ onAccountOpen }: { onAccountOpen: (open: boolean) => void }) {
         <CircleHelp />
       </IconButton>
       <ThemeToggle />
+      {!cloud && <ExtensionsButton />}
       <IconButton label="Settings" onClick={() => open('settings')}>
         <Settings2 />
       </IconButton>

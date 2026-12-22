@@ -9,6 +9,7 @@ import {
   PackageOpen,
   Palette,
   Plug,
+  Puzzle,
   RotateCcw,
   Search,
   SearchX,
@@ -27,7 +28,7 @@ import { BrowserInstall } from './browser-install'
 import { WorkshopSettings } from './WorkshopSettings'
 import { Updates } from './Updates'
 import { InferenceButton } from './Inference'
-import { ServerSettings, SkillSettings } from './Extensions'
+import { LibrarySettings, ServerSettings, SkillSettings } from './Extensions'
 import { searchCloudSettings, searchSettings, type SettingsCategory } from './settings-search'
 import { cloud, localDesktop } from './cloud-mode'
 import { CloudProviderSettings, CloudPrivacy, CloudWorkspaceSettings } from './CloudSettings'
@@ -350,6 +351,7 @@ const icons = {
   privacy: ShieldCheck,
   skills: BookOpen,
   mcp: Plug,
+  libraries: Puzzle,
   appearance: Palette,
   workspace: PackageOpen,
   processing: Cpu,
@@ -539,7 +541,11 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
             <h3 aria-live="polite" id="settings-heading" className="settings-heading">
               {current.name}
             </h3>
-            <Section id={current.id} filter={current.filter} />
+            {current.id === 'libraries' && catalog.libraries ? (
+              <LibrarySettings items={catalog.libraries} filter={current.filter} />
+            ) : (
+              <Section id={current.id} filter={current.filter} />
+            )}
           </>
         ) : (
           <div className="settings-empty">
@@ -549,7 +555,11 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
             </h3>
             {status === 'failed' ? (
               <>
-                <p>Skills and servers couldn’t be searched.</p>
+                <p>
+                  {cloud
+                    ? 'Skills and servers couldn’t be searched.'
+                    : 'Extensions couldn’t be searched.'}
+                </p>
                 <button className="btn" onClick={reload}>
                   Retry
                 </button>
@@ -560,7 +570,7 @@ export function Settings({ initial = 'assistant' }: { initial?: SettingsCategory
                   <p>
                     {cloud
                       ? 'Try another category, model or control.'
-                      : 'Try another category, control, skill or server name.'}
+                      : 'Try another category, control or extension name.'}
                   </p>
                   <button className="btn" onClick={clear}>
                     Clear search

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { directionSchema } from '../../../shared/direction'
 import { editSchemas } from '../../../shared/edit'
-import { toolDefinitions } from '../../../shared/editor-tools'
+import { toolDefinitions, type ToolCatalog } from '../../../shared/editor-tools'
 import { dynamicTools } from './catalog'
 import { readResultTool } from '../results'
 
@@ -117,15 +117,27 @@ export function availableTools(
   audio = false,
   video = false,
   canApply = false,
+  compositionTools?: ToolCatalog,
 ) {
+  // Only a host adapter may enable composition actions. Keep project scripts,
+  // package installation and general-purpose process tools out of this API.
+  const extra =
+    !extract && compositionTools
+      ? toolDefinitions(compositionTools).filter(({ name }) =>
+          ['draft_graphics', 'render_composition', 'save_template', 'update_template'].includes(name),
+        )
+      : []
+  const overridden = new Set(extra.map(({ name }) => name))
   const tools = dynamicTools(extract).filter(
     ({ name }) =>
+      !overridden.has(name) &&
       (allowed.has(name) || (name === 'inspect_audio' && audio)) &&
       (vision ||
         !needsVision.has(name) ||
         (video && (name === 'inspect_ranges' || name === 'record_context'))),
   )
   if (!extract) {
+    tools.push(...extra)
     tools.push(...toolDefinitions(workers))
     if (canApply) tools.push(...toolDefinitions({ apply_storyboard: approval }))
   }

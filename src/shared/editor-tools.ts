@@ -1,11 +1,18 @@
 import { z } from 'zod'
 import type { EditorView } from './bridge'
-import { assertReusable, captureDirection, directionSchema, type Direction } from './direction'
+import {
+  assertReusable,
+  captureDirection,
+  captureLibraries,
+  directionSchema,
+  requiredLibrariesSchema,
+  type Direction,
+} from './direction'
 import { durationOf, type Command, type Media, type Timeline } from './model'
 import { edit, editSchemas, editTools, evaluateSync, validateTimeline } from './edit'
 import { scoreSchema } from './synth/score'
 import { contextTools, type SourceContext } from './perception/context'
-import { productionTools, type ProductionSession } from './production-session'
+import { graphicsTools, productionTools, type ProductionSession } from './production-session'
 import { reconcileCuts } from './production'
 import type { Store } from './store'
 
@@ -69,6 +76,29 @@ export const editorTools: ToolCatalog = {
 }
 for (const [key, schema] of Object.entries(editSchemas)) {
   editorTools[key] = { schema, description: (editTools as Record<string, string>)[key] }
+}
+// Desktop and its paired clients opt in. The standalone browser keeps the
+// original capture-only tool and never advertises the host's library support.
+export const templateTools: ToolCatalog = {
+  ...graphicsTools,
+  save_template: tool(
+    'Create a reusable template on request. Supply all nine direction fields to author it from scratch, or omit direction to capture this cut. Include required UI libraries by npm name and exact version. Omit requiredLibraries to inherit the cut’s pins, or use [] for none.',
+    {
+      name,
+      direction: directionSchema.optional(),
+      requiredLibraries: requiredLibrariesSchema.optional(),
+    },
+  ),
+  update_template: tool(
+    'On request, edit a saved template in place. Inspect it first and send its templateId, current version and only the fields to change. Omitted fields stay intact. requiredLibraries replaces the full list of exact npm pins, [] clears it. Save a copy of built-in templates instead.',
+    {
+      templateId: id,
+      version: z.int().positive(),
+      name: name.optional(),
+      direction: directionSchema.partial().optional(),
+      requiredLibraries: requiredLibrariesSchema.optional(),
+    },
+  ),
 }
 export const extraction = new Set([
   'inspect_media',
@@ -214,10 +244,33 @@ export async function executeEditorTool(
       return { data: { shown: true } }
     }
     case 'save_template': {
-      if (!project.timeline.clips.length) throw new Error('Choose a cut with clips to save.')
-      const direction = captureDirection(project.timeline)
-      const templateId = store.saveDirection({ name: a.name, direction })
+      if (!a.direction && !project.timeline.clips.length)
+        throw new Error('Choose a cut with clips to save.')
+      const direction: Direction = a.direction ?? captureDirection(project.timeline)
+      if (production.active) assertReusable(project, [a.name, ...Object.values(direction)])
+      const templateId = store.saveDirection({
+        name: a.name,
+        direction,
+        requiredLibraries: a.requiredLibraries ?? captureLibraries(project),
+      })
       return { data: { id: templateId, name: a.name, version: 1 } }
+    }
+    case 'update_template': {
+      const current = store.directions.find((template) => template.id === a.templateId)
+      if (!current) throw new Error('Unknown creative template.')
+      if (!a.name && !Object.keys(a.direction ?? {}).length && !a.requiredLibraries)
+        throw new Error('Provide a name, direction changes or required libraries to update.')
+      const name = a.name ?? current.name
+      const direction: Direction = { ...current.direction, ...a.direction }
+      if (production.active) assertReusable(project, [name, ...Object.values(direction)])
+      const id = store.saveDirection({
+        id: current.id,
+        version: a.version,
+        name,
+        direction,
+        requiredLibraries: a.requiredLibraries,
+      })
+      return { data: { id, name, version: current.version + 1 } }
     }
     case 'rename_project':
       store.rename(a.name)
@@ -226,6 +279,14 @@ export async function executeEditorTool(
       if (a.renderer === 'quick' && project.timeline.clips.some((c) => c.scene || c.envelope?.length))
         throw new Error('Layered scenes and volume automation require Production.')
       return commit({ ...project.timeline, renderer: a.renderer })
+    case 'draft_graphics': {
+      const plan = graphicsTools.draft_graphics.schema.parse(a)
+      const draft = production.prepareGraphics(plan)
+      if (context) draft.context = await context.plan(draft.timeline, plan.story)
+      signal.throwIfAborted()
+      store.stage(draft)
+      return production.resume()
+    }
     case 'draft_storyboard': {
       const plan = productionTools.draft_storyboard.schema.parse(a)
       if (!context) return production.plan(plan)
@@ -287,7 +348,13 @@ export async function executeEditorTool(
       return {
         data: store.directions
           .filter((t) => !a.query || t.name.toLowerCase().includes(a.query.toLowerCase()))
-          .map(({ id, name, version }) => ({ id, name, version, kind: 'creative' })),
+          .map(({ id, name, version, requiredLibraries }) => ({
+            id,
+            name,
+            version,
+            kind: 'creative',
+            ...(requiredLibraries && { requiredLibraries }),
+          })),
       }
     case 'inspect_template': {
       const template = store.directions.find((t) => t.id === a.templateId)

@@ -2,18 +2,23 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import {
   ArrowLeft,
   ChevronRight,
+  ExternalLink,
   FileUp,
   Globe,
   Plug,
   Plus,
+  Puzzle,
   RefreshCw,
   Search,
   Terminal,
   Trash2,
   TriangleAlert,
+  X,
 } from 'lucide-react'
 import type {
   ExtensionCatalog,
+  LibraryItem,
+  LibrarySearchResult,
   ServerConfig,
   ServerDetails,
   ServerHeader,
@@ -26,7 +31,9 @@ import { readSkillMarkdown } from '../shared/skill-markdown'
 import { cloud } from './cloud-mode'
 import { chatError, chatText } from './chatText'
 import { McpHeaders, readHeaders } from './McpHeaders'
-import { invoke, mobile } from './editor'
+import { IconButton, invoke, mobile, useEditor } from './editor'
+import { useCatalog } from './useCatalog'
+import { LibraryVersion } from './LibraryVersion'
 import { matchesSettingsFilter } from './settings-search'
 import './extensions.css'
 
@@ -46,8 +53,7 @@ async function change(command: string, args: Record<string, unknown>) {
   return result
 }
 
-function useLibrary<T>(load: () => Promise<T[]>) {
-  const [items, setItems] = useState<T[]>()
+function useExtensionAction() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function run(action: () => Promise<void>) {
@@ -62,6 +68,13 @@ function useLibrary<T>(load: () => Promise<T[]>) {
       setBusy(false)
     }
   }
+  return { run, busy, error, setError, clear: () => setError('') }
+}
+
+function useLibrary<T>(load: () => Promise<T[]>) {
+  const [items, setItems] = useState<T[]>()
+  const action = useExtensionAction()
+  const { setError } = action
   useEffect(() => {
     let revision = 0
     const refresh = () => {
@@ -81,8 +94,8 @@ function useLibrary<T>(load: () => Promise<T[]>) {
       revision++
       window.removeEventListener('extensions-changed', refresh)
     }
-  }, [load])
-  return { items, run, busy, error, clear: () => setError('') }
+  }, [load, setError])
+  return { items, ...action }
 }
 
 function Panel({ busy, error, children }: { busy: boolean; error: string; children: ReactNode }) {
@@ -110,6 +123,26 @@ function Back({ name, onClick }: { name: string; onClick: () => void }) {
   )
 }
 
+function ExtensionSwitch({
+  item,
+  toggle,
+}: {
+  item: { name: string; enabled: boolean }
+  toggle: () => void
+}) {
+  const label = (item.enabled ? 'Disable ' : 'Enable ') + item.name
+  return (
+    <button
+      className="ext-switch"
+      role="switch"
+      aria-checked={item.enabled}
+      aria-label={label}
+      title={label}
+      onClick={toggle}
+    />
+  )
+}
+
 function Row({
   item,
   meta,
@@ -129,23 +162,13 @@ function Row({
     </span>
   )
   if (!open) return <div className="ext-row">{content}</div>
-  const label = (item.enabled ? 'Disable ' : 'Enable ') + item.name
   return (
     <div className="ext-row">
       <button className="ext-open" onClick={open}>
         {content}
         <ChevronRight size={15} />
       </button>
-      {enable && (
-        <button
-          className="ext-switch"
-          role="switch"
-          aria-checked={item.enabled}
-          aria-label={label}
-          title={label}
-          onClick={enable}
-        />
-      )}
+      {enable && <ExtensionSwitch item={item} toggle={enable} />}
     </div>
   )
 }
@@ -155,14 +178,22 @@ function Confirm({
   warning,
   onConfirm,
   danger,
+  iconLabel,
 }: {
   label: string
   warning: string
   onConfirm: () => void
   danger?: boolean
+  iconLabel?: string
 }) {
   const [asking, ask] = useState(false)
   const Icon = danger ? Trash2 : RefreshCw
+  if (!asking && iconLabel)
+    return (
+      <IconButton label={iconLabel} onClick={() => ask(true)}>
+        <Icon />
+      </IconButton>
+    )
   if (!asking)
     return (
       <button className={'ext-link' + (danger ? ' danger' : '')} onClick={() => ask(true)}>
@@ -182,6 +213,126 @@ function Confirm({
         </button>
       </div>
     </div>
+  )
+}
+
+export function ExtensionsButton() {
+  const { open } = useEditor()
+  const { catalog } = useCatalog()
+  if (!catalog.libraries) return null
+  return (
+    <IconButton label="Extensions" onClick={() => open({ settings: 'libraries' })}>
+      <Puzzle />
+    </IconButton>
+  )
+}
+
+function LibraryRow({
+  item,
+  run,
+}: {
+  item: LibraryItem | LibrarySearchResult
+  run: ReturnType<typeof useExtensionAction>['run']
+}) {
+  const { name } = item
+  const installed = 'enabled' in item
+  const [version, edit] = useState(item.version)
+  const changed = version !== item.version
+  function install(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (installed && !changed) return
+    void run(() => change('library_install', { name, version }))
+  }
+  return (
+    <div className="ext-row ext-library">
+      <a
+        href={'https://www.npmjs.com/package/' + name}
+        target={'CutlineAndroid' in window ? '_self' : '_blank'}
+        rel="noopener noreferrer"
+        onClick={(e) => {
+          if (mobile) return
+          e.preventDefault()
+          void run(() => invoke('library_open', { name }))
+        }}
+      >
+        {name} <ExternalLink size={13} />
+      </a>
+      <form onSubmit={install}>
+        <LibraryVersion name={name} label={'Version of ' + name} value={version} change={edit} />
+        {(!installed || changed) && (
+          <button className="btn" disabled={!version}>
+            {installed ? 'Update' : 'Install'}
+          </button>
+        )}
+        {installed && changed && (
+          <IconButton label="Cancel version change" onClick={() => edit(item.version)}>
+            <X />
+          </IconButton>
+        )}
+      </form>
+      {installed && !changed && (
+        <>
+          <ExtensionSwitch
+            item={item}
+            toggle={() => run(() => change('library_toggle', { name, enabled: !item.enabled }))}
+          />
+          <Confirm
+            label="Uninstall"
+            iconLabel={'Uninstall ' + name}
+            warning={'Uninstall ' + name + ' from all projects?'}
+            onConfirm={() => run(() => change('library_remove', { name }))}
+            danger
+          />
+        </>
+      )}
+    </div>
+  )
+}
+
+export function LibrarySettings({ items, filter = '' }: Props & { items: LibraryItem[] }) {
+  const { busy, error, run, clear } = useExtensionAction()
+  const [query, setQuery] = useState('')
+  const [results, show] = useState<LibrarySearchResult[]>()
+  const installed = new Map(items.map((item) => [item.name, item]))
+  const visible = results
+    ? results.map((item) => installed.get(item.name) ?? item)
+    : items.filter((item) => matchesSettingsFilter(filter, item))
+  return (
+    <Panel busy={busy} error={error}>
+      <form
+        className="ext-search"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!query.trim()) return
+          void run(async () => show(await invoke('library_search', { query: query.trim() })))
+        }}
+      >
+        <input
+          type="search"
+          aria-label="Search npm registry"
+          placeholder="Search npm registry"
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            show(undefined)
+            clear()
+          }}
+        />
+        <button className="btn" disabled={!query.trim()}>
+          <Search /> Search
+        </button>
+      </form>
+      {!error && !visible.length && (
+        <p role="status">{results || filter ? 'No matching libraries.' : 'No libraries installed.'}</p>
+      )}
+      {visible.map((item) => (
+        <LibraryRow key={item.name + '@' + item.version} item={item} run={run} />
+      ))}
+    </Panel>
   )
 }
 

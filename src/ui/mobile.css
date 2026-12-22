@@ -762,6 +762,28 @@
     border-top: 1px solid #494954;
   }
 }
+@media (max-width: 480px) {
+  .phone-header[data-paired] {
+    padding-inline: 6px;
+  }
+  .phone-header[data-paired] .phone-project {
+    font-size: 14px;
+    gap: 1px;
+  }
+  .phone-header[data-paired] .phone-project img {
+    display: none;
+  }
+  .phone-header[data-paired] .primary {
+    margin-left: 0;
+  }
+  .phone-editor .template-requirements .fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--touch);
+  }
+  .phone-editor .template-requirements .fields input:first-child {
+    grid-column: 1 / -1;
+  }
+}
 @media (max-width: 420px) {
   .phone-header .primary {
     width: 41px;

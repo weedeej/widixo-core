@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { Timeline, Project } from './model'
+import { libraryRequirementSchema, type LibraryRequirement } from './extensions'
+import { clipMediaIds, type Timeline, type Project } from './model'
 
 // Guidance can reference sources. The underlying media and shot evidence stay in the project.
 const rule = z.string().trim().min(1).max(500)
@@ -26,12 +27,33 @@ export const fields = {
   ending: 'Ending',
   avoid: 'Avoid',
 } satisfies Record<keyof Direction, string>
+export const requiredLibrariesSchema = z
+  .array(libraryRequirementSchema)
+  .refine(
+    (libraries) => new Set(libraries.map((item) => item.name)).size === libraries.length,
+    'Choose one version of each UI library.',
+  )
 export interface CreativeTemplate {
   id: string
   name: string
   version: number
   direction: Direction
+  requiredLibraries?: LibraryRequirement[]
 }
+
+// Keep the template's original pins and those of compositions actually in the cut.
+// Conflicting versions remain visible so the editor can choose which one to keep.
+export function captureLibraries({ media, timeline }: Project): LibraryRequirement[] {
+  const used = new Set(timeline.clips.flatMap(clipMediaIds))
+  const pins = new Map<string, LibraryRequirement>()
+  for (const pin of timeline.requiredLibraries ?? []) pins.set(pin.name + '@' + pin.version, pin)
+  for (const item of media) {
+    if (!used.has(item.id)) continue
+    for (const pin of item.requiredLibraries ?? []) pins.set(pin.name + '@' + pin.version, pin)
+  }
+  return [...pins.values()]
+}
+
 export const candid: CreativeTemplate = {
   id: 'candid',
   name: 'Cinematic memories',

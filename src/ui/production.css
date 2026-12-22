@@ -90,6 +90,25 @@
   resize: vertical;
   min-height: 86px;
 }
+.template-requirements .fields input:first-child {
+  flex: 2;
+}
+.template-requirements .fields select {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.template-requirements .info-row {
+  color: var(--text);
+  min-height: 0;
+}
+.template-requirements .info-row svg {
+  color: var(--mint);
+}
+.template-requirements [role='alert'],
+.template-requirements strong {
+  color: var(--warning);
+  overflow-wrap: anywhere;
+}
 .prod-sources,
 .prod-shots {
   max-height: min(310px, 37vh);

@@ -108,6 +108,8 @@ const labels: Record<string, string> = {
   generate_music: 'Compose music',
   checkpoint: 'Save checkpoint',
   save_template: 'Save creative template',
+  update_template: 'Update creative template',
+  draft_graphics: 'Draft motion graphics',
   append_clips: 'Add selection to timeline',
   set_renderer: 'Set rendering mode',
   export_otio: 'Export edit list',
@@ -177,6 +179,7 @@ export function describeCall(message: Message, project: Project) {
     case 'recall context':
       return join(words(a.query), amount(r.total, 'moment'))
     case 'draft storyboard':
+    case 'draft graphics':
     case 'open storyboard':
       return join(count(r.shots, 'scene'), seconds(r.duration))
     case 'review storyboard':
@@ -251,6 +254,7 @@ export function describeCall(message: Message, project: Project) {
     case 'compose templates':
     case 'create template':
     case 'save template':
+    case 'update template':
       return join(quote(words(r.name) || words(a.name)), count(fields(r.timeline).clips, 'slot'))
     case 'read result':
       return count(r.items, 'item')

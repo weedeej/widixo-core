@@ -142,6 +142,38 @@ test('collisions never grant an ambiguous name to a server or shadow another sou
   assert.deepEqual(parseReferences(options.map(mention).join(' '), options), options)
 })
 
+test('enabled npm libraries can be picked by name and scoped mentions keep the full package id', () => {
+  const libraries = [
+    { name: 'motion', version: '12.0.0', enabled: true },
+    { name: '@studio/icons', version: '2.0.0', enabled: true },
+    { name: 'disabled', version: '1.0.0', enabled: false },
+  ]
+  const options = referenceOptions(project, { ...catalog, libraries })
+  const selected = options.filter((item) => item.kind === 'library')
+  assert.deepEqual(selected.map(mention), ['@motion', '@studio/icons'])
+  const text = 'Use @motion with @studio/icons. Skip @disabled.'
+  assert.deepEqual(
+    parseReferences(text, options).map((r) => r.id),
+    ['motion', '@studio/icons'],
+  )
+  assert.deepEqual(parseReferences('@studio/icons/x https://test/@studio/icons', options), [])
+  const prompt = 'Use @studio/i'
+  const at = triggerAt(prompt, prompt.length, true)!
+  assert.equal(replaceTrigger(prompt, at, mention(selected[1])).prompt, 'Use @studio/icons ')
+  assert.equal(removeMention(text, selected[1]), 'Use @motion with. Skip @disabled.')
+  assert.throws(() => parseReferences(text, refs, selected), /unavailable/)
+})
+
+test('a library and MCP server with the same name require distinct selections', () => {
+  const options = referenceOptions(project, {
+    ...catalog,
+    libraries: [{ name: 'studio', version: '1.0.0', enabled: true }],
+  })
+  assert.deepEqual(parseReferences('@studio', options), [])
+  const library = options.find((item) => item.kind === 'library')!
+  assert.deepEqual(parseReferences(mention(library), options), [library])
+})
+
 test('stale references survive draft edits and must be explicitly removed or selected again', () => {
   const text = 'Use @studio to score this.'
   const next = [{ ...server, id: 'new-server' }]

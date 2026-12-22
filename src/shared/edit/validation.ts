@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { directionSchema } from '../direction'
+import { directionSchema, requiredLibrariesSchema } from '../direction'
 import type { Clip, Project, Timeline, Track } from '../model'
 import { epsilon, sourceTime } from './timing'
 
@@ -94,6 +94,7 @@ export const timelineSchema = canvas.extend({
   clips: z.array(clip),
   renderer: z.enum(['quick', 'production']).optional(),
   direction: directionSchema.optional(),
+  requiredLibraries: requiredLibrariesSchema.optional(),
 })
 
 function checkScene(clip: Clip): string[] {

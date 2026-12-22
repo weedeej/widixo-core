@@ -3,16 +3,28 @@ import { assertReusable, captureDirection, directionSchema } from './direction'
 import { durationOf, type Timeline, type Project, type Media } from './model'
 import {
   assertUnlocked,
+  graphicsSchema,
   planSchema,
   shotNotes,
   scenes,
   storyboard,
+  type GraphicsPlan,
   type StoryContext,
   type Selection,
   type StoryPlan,
 } from './production'
 import { evaluateSync } from './edit'
 import type { Store } from './store'
+
+// Host opt-in. The standalone editor continues to offer footage-based
+// storyboards only.
+export const graphicsTools = {
+  draft_graphics: {
+    description:
+      'Start a separate editable title sequence from a prompt and a selected template or templateId, without footage. Supply the story and consecutive title cards with durations and optional fadeIn in seconds, then review_storyboard. Use draft_storyboard for rendered compositions and other media.',
+    schema: graphicsSchema,
+  },
+}
 export const productionTools = {
   draft_storyboard: {
     description:
@@ -49,6 +61,7 @@ export function selectPool(store: Store, selection?: Selection, pinned = false) 
   const template = store.directions.find((t) => t.id === selection.templateId)
   if (!pinned && (!template || template.version !== selection.version))
     throw new Error('The creative template changed. Choose it again.')
+  if (!selection.mediaIds.length) return []
   const available = new Map(store.project.media.map((m) => [m.id, m]))
   const order = new Set(selection.mediaIds)
   const pool = [...order].flatMap((id) => available.get(id) ?? [])
@@ -77,8 +90,8 @@ export function feedback(project: Project) {
     if (c.start - end > 1 / timeline.fps) issues.push(label + ' follows a gap.')
     if (c.duration < 0.25) issues.push(label + ' lasts less than a quarter second.')
     end = c.start + c.duration
-    const source = project.media.find((m) => m.id === c.mediaId)!
-    if (!c.scene && Math.abs(Math.log(source.width / source.height / ratio)) > 0.65)
+    const source = project.media.find((m) => m.id === c.mediaId)
+    if (source && !c.scene && Math.abs(Math.log(source.width / source.height / ratio)) > 0.65)
       issues.push(label + ' has a large change in aspect ratio. Check the framing.')
     if (!c.decision) issues.push(label + ' has no editorial note after the last change.')
   }
@@ -152,6 +165,14 @@ export class ProductionSession {
     return this.resume()
   }
   prepare(plan: StoryPlan) {
+    return this.prepareDraft(plan)
+  }
+  prepareGraphics(plan: GraphicsPlan) {
+    if (this.pool.length)
+      throw new Error('Use draft_storyboard for selected footage or generated media.')
+    return this.prepareDraft(plan)
+  }
+  private prepareDraft(plan: StoryPlan | GraphicsPlan) {
     const { store } = this
     if (store.story && !this.active)
       throw new Error('A rough cut exists. Open it for revision or ask the editor to discard it.')
@@ -163,7 +184,8 @@ export class ProductionSession {
     const template = store.directions.find((t) => t.id === templateId)
     if (templateId && !template && !pinned?.selection)
       throw new Error('Choose a creative template from the library.')
-    if (plan.direction && !selection) assertReusable(store.project, Object.values(plan.direction))
+    if ('direction' in plan && plan.direction && !selection)
+      assertReusable(store.project, Object.values(plan.direction))
     const pool =
       selection ??
       (template
@@ -175,9 +197,10 @@ export class ProductionSession {
         : undefined)
     const draft = storyboard(
       store.project,
-      selection ? { ...plan, direction: pinned?.timeline.direction } : plan,
+      selection && 'direction' in plan ? { ...plan, direction: undefined } : plan,
       template,
       pool,
+      pinned?.selection ? pinned.timeline : undefined,
     )
     draft.workspace = this.workspace
     return draft
@@ -197,6 +220,7 @@ export class ProductionSession {
         soundtrack: draft.timeline.clips.filter((c) => c.track === 'audio'),
         duration: durationOf(draft.timeline),
         direction: draft.timeline.direction,
+        requiredLibraries: draft.timeline.requiredLibraries,
         story: draft.context?.story,
       },
     }

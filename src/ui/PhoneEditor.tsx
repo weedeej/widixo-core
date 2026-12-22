@@ -13,6 +13,7 @@ import {
 import { IconButton, useEditor } from './editor'
 import { Brand } from './Brand'
 import { ThemeToggle } from './Appearance'
+import { ExtensionsButton } from './Extensions'
 import { Library } from './Library'
 import { Monitor } from './Monitor'
 import { Sidebar } from './Sidebar'
@@ -118,7 +119,7 @@ export function PhoneEditor({
 
   return (
     <div className="phone-shell" ref={shell}>
-      <header className="phone-header">
+      <header className="phone-header" data-paired={!cloud || undefined}>
         <button
           className="phone-project"
           onClick={() => open('projects')}
@@ -135,6 +136,7 @@ export function PhoneEditor({
           <Redo2 />
         </IconButton>
         <ThemeToggle />
+        {!cloud && <ExtensionsButton />}
         <IconButton
           label={cloud ? 'Settings' : 'Settings · Connected to desktop'}
           onClick={() => open('settings')}

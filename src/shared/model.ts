@@ -23,6 +23,7 @@ export interface Media {
   fps: number
   hasAudio: boolean
   poster?: string
+  requiredLibraries?: import('./extensions').LibraryRequirement[]
   waveform?: number[]
   context?: string
   music?: Music
@@ -97,6 +98,7 @@ export interface Timeline {
   clips: Clip[]
   renderer?: 'quick' | 'production'
   direction?: import('./direction').Direction
+  requiredLibraries?: import('./extensions').LibraryRequirement[]
 }
 export interface Project {
   id: string

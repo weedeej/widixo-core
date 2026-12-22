@@ -107,7 +107,8 @@
   left: 7px;
   background: var(--text);
 }
-.ext-switch[aria-checked='true']::before {
+.ext-switch[aria-checked='true']::before,
+.ext-library .ext-switch[aria-checked='true']::before {
   background: var(--accent);
 }
 .ext-switch[aria-checked='true']::after {
@@ -178,6 +179,49 @@
 .ext-search input {
   flex: 1;
   color: var(--text);
+}
+.ext-library {
+  gap: 8px;
+  padding-block: 10px;
+  flex-wrap: wrap;
+}
+.ext-library a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pale);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1;
+  font-weight: 550;
+}
+.ext-library a:hover,
+.ext-library a:focus-visible {
+  text-decoration: underline;
+}
+.ext-library form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ext-library select {
+  width: 15ch;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+.phone-editor .ext-library a {
+  min-height: var(--touch);
+}
+@media (max-width: 790px) {
+  .ext-library a {
+    flex: 1 0 100%;
+  }
+  .ext-library form,
+  .ext-library select {
+    flex: 1;
+    min-width: 0;
+  }
 }
 .skill-filter,
 .skill-source {
