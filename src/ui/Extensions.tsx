@@ -229,11 +229,9 @@ export function ExtensionsButton() {
 
 function LibraryRow({
   item,
-  label,
   run,
 }: {
   item: LibraryItem | LibrarySearchResult
-  label?: string
   run: ReturnType<typeof useExtensionAction>['run']
 }) {
   const { name } = item
@@ -249,7 +247,6 @@ function LibraryRow({
     <div className="ext-row ext-library">
       <a
         href={'https://www.npmjs.com/package/' + name}
-        title={label ? name : undefined}
         target={'CutlineAndroid' in window ? '_self' : '_blank'}
         rel="noopener noreferrer"
         onClick={(e) => {
@@ -258,7 +255,7 @@ function LibraryRow({
           void run(() => invoke('library_open', { name }))
         }}
       >
-        {label ?? name} <ExternalLink size={13} />
+        {name} <ExternalLink size={13} />
       </a>
       <form onSubmit={install}>
         <LibraryVersion name={name} label={'Version of ' + name} value={version} change={edit} />
@@ -336,7 +333,7 @@ export function LibrarySettings({ items, filter = '' }: Props & { items: Library
         <>
           <h4>Recommended</h4>
           {recommended.map((item) => (
-            <LibraryRow key={item.name} item={item} label={item.description} run={run} />
+            <LibraryRow key={item.name} item={item} run={run} />
           ))}
         </>
       )}

@@ -149,7 +149,7 @@ export function matchesSettingsFilter(
 
 // Recommendations are local display data. Only the host catalog can enable a library.
 const recommendedLibraries = [
-  { name: 'sculta-3d', version: '0.4.7', description: 'Sculta WASM', category: 'Recommended' },
+  { name: 'sculta-3d', version: '0.4.7', description: 'WASM', category: 'Recommended' },
 ]
 
 export function librarySections(items: LibraryItem[], filter: string, results?: LibrarySearchResult[]) {

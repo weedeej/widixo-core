@@ -144,9 +144,9 @@ test('Desktop and paired clients can search Libraries by registry, name and inst
   assert.deepEqual(searchCloudSettings('Libraries', [], extensions), [])
 })
 
-test('Sculta WASM is discoverable before installation only where Libraries is available', () => {
+test('sculta-3d is discoverable before installation only where Libraries is available', () => {
   const extensions = { ...catalog, libraries: [] }
-  for (const query of ['Sculta WASM', 'sculta-3d', 'Recommended libraries']) {
+  for (const query of ['WASM', 'Sculta WASM', 'sculta-3d', 'Recommended libraries']) {
     for (const mobile of [false, true]) {
       const [match] = searchSettings(query, mobile, extensions)
       assert.equal(match.name, 'Libraries')
