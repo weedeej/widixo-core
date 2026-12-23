@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Progress, Provider, TimelineTab, Workspace } from '../shared/bridge'
-import type { Clip, Media, Project, Track } from '../shared/model'
+import type { Clip, Media, Project } from '../shared/model'
 
 export type Dialog =
   | 'projects'
@@ -18,6 +18,7 @@ export type Dialog =
   | 'story'
   | { creative: import('../shared/direction').CreativeTemplate | undefined }
   | 'title'
+  | 'add-track'
   | 'sync'
   | 'canvas'
   | 'help'
@@ -25,7 +26,7 @@ export type Dialog =
   | 'remove'
   | { compose: (mediaId: string) => void }
   | { importUrl: (mediaId: string) => void }
-  | { track: Track }
+  | { track: string }
   | { source: Media }
   | { preview: string }
 export type Panel = 'assistant' | 'inspector' | 'timeline' | 'library'

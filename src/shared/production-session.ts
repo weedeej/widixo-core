@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { assertReusable, captureDirection, directionSchema } from './direction'
-import { durationOf, type Timeline, type Project, type Media } from './model'
+import { durationOf, trackIdOf, tracksOf, type Timeline, type Project, type Media } from './model'
 import {
   assertUnlocked,
   graphicsSchema,
@@ -13,7 +13,7 @@ import {
   type Selection,
   type StoryPlan,
 } from './production'
-import { evaluateSync } from './edit'
+import { evaluateSync, visibleTitles, visualSegments } from './edit'
 import type { Store } from './store'
 
 // Host opt-in. The standalone editor continues to offer footage-based
@@ -83,13 +83,19 @@ export function feedback(project: Project) {
   const issues: string[] = []
   const { timeline } = project
   const ordered = scenes(timeline)
+  const visible = new Set(
+    ordered[0]?.track === 'video'
+      ? visualSegments(timeline, 0, durationOf(timeline)).map(({ clip }) => clip)
+      : visibleTitles(timeline),
+  )
   const ratio = timeline.width / timeline.height
   let end = 0
   for (const [index, c] of ordered.entries()) {
+    if (!visible.has(c)) continue
     const label = 'Scene ' + (index + 1)
     if (c.start - end > 1 / timeline.fps) issues.push(label + ' follows a gap.')
     if (c.duration < 0.25) issues.push(label + ' lasts less than a quarter second.')
-    end = c.start + c.duration
+    end = Math.max(end, c.start + c.duration)
     const source = project.media.find((m) => m.id === c.mediaId)
     if (source && !c.scene && Math.abs(Math.log(source.width / source.height / ratio)) > 0.65)
       issues.push(label + ' has a large change in aspect ratio. Check the framing.')
@@ -180,6 +186,8 @@ export class ProductionSession {
     const selection = pinned?.selection ?? this.selection
     if (store.story?.timeline.clips.some((c) => c.decision?.locked))
       throw new Error('Open the storyboard and edit unlocked scenes individually.')
+    if (store.story && tracksOf(store.story.timeline).some((track) => track.locked))
+      throw new Error('Open the storyboard and edit unlocked tracks individually.')
     const templateId = selection?.templateId ?? plan.templateId
     const template = store.directions.find((t) => t.id === templateId)
     if (templateId && !template && !pinned?.selection)
@@ -216,8 +224,12 @@ export class ProductionSession {
     return {
       data: {
         revision: draft.revision,
+        tracks: tracksOf(draft.timeline),
+        beatTrackId: draft.timeline.beatTrackId,
         shots: shotNotes(draft.timeline),
-        soundtrack: draft.timeline.clips.filter((c) => c.track === 'audio'),
+        soundtrack: draft.timeline.clips
+          .filter((c) => c.track === 'audio')
+          .map((c) => ({ ...c, trackId: trackIdOf(c) })),
         duration: durationOf(draft.timeline),
         direction: draft.timeline.direction,
         requiredLibraries: draft.timeline.requiredLibraries,

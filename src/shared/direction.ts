@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { libraryRequirementSchema, type LibraryRequirement } from './extensions'
-import { clipMediaIds, type Timeline, type Project } from './model'
+import { clipMediaIds, durationOf, type Timeline, type Project } from './model'
+import { audibleTracks, visibleTitles, visualSegments } from './edit/render-plan'
 
 // Guidance can reference sources. The underlying media and shot evidence stay in the project.
 const rule = z.string().trim().min(1).max(500)
@@ -83,11 +84,15 @@ export const candid: CreativeTemplate = {
 // the editor to fill in, instead of attributing a story to an arrangement of clips.
 export function captureDirection(timeline: Timeline): Direction {
   if (timeline.direction) return { ...timeline.direction }
-  const clips = timeline.clips
-  const shots = clips.filter((c) => c.track === 'video')
-  const audio = clips.some((c) => c.track === 'audio')
-  const titles = clips.filter((c) => c.track === 'title')
-  const median = shots.map((c) => c.duration).sort((a, b) => a - b)[Math.floor(shots.length / 2)]
+  const segments = visualSegments(timeline, 0, durationOf(timeline))
+  const shots = segments.map((segment) => segment.clip)
+  const sound = audibleTracks(timeline)
+    .flat()
+    .filter((c) => c.volume > 0)
+  const titles = visibleTitles(timeline)
+  const median = segments.map(({ start, end }) => end - start).sort((a, b) => a - b)[
+    Math.floor(shots.length / 2)
+  ]
   const auto = 'Adapt to the new material.'
   return {
     story: auto,
@@ -113,8 +118,8 @@ export function captureDirection(timeline: Timeline): Direction {
     text: titles.length
       ? 'Use brief titles, keeping subjects visible.'
       : 'Let the images carry the story without titles when possible.',
-    sound: audio
-      ? shots.some((c) => c.volume > 0)
+    sound: sound.some((c) => c.track === 'audio')
+      ? sound.some((c) => c.track === 'video')
         ? 'Balance selected source sounds against a soundtrack.'
         : 'Let the soundtrack lead and mute camera sound.'
       : auto,

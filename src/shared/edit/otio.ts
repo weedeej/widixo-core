@@ -1,4 +1,4 @@
-import type { Clip, Media, Project } from '../model'
+import { trackIdOf, tracksOf, type Clip, type Media, type Project, type TimelineTrack } from '../model'
 import { epsilon, segments } from './timing'
 import { validateTimeline } from './validation'
 
@@ -44,11 +44,12 @@ export function toOtio(project: Project) {
   if (errors.length) throw new Error(errors.join('\n'))
   const { width, height, fps, clips } = project.timeline
   const assets = new Map(project.media.map((m) => [m.id, m]))
-  const ordered = [...clips].sort((a, b) => a.start - b.start)
-  const video = ordered.filter((c) => c.track === 'video')
-  const locationAudio = video.filter((c) => c.mediaId && assets.get(c.mediaId)?.hasAudio && c.volume)
+  const rows = [...tracksOf(project.timeline)].reverse()
+  const byTrack = new Map(rows.map((t) => [t.id, [] as Clip[]]))
+  for (const clip of [...clips].sort((a, b) => a.start - b.start))
+    byTrack.get(trackIdOf(clip))!.push(clip)
 
-  function track(name: string, kind: 'Video' | 'Audio', items: Clip[]) {
+  function track(row: TimelineTrack, name: string, kind: 'Video' | 'Audio', items: Clip[]) {
     const children = []
     let cursor = 0
     for (const c of items) {
@@ -96,27 +97,38 @@ export function toOtio(project: Project) {
       }
       cursor = c.start + c.duration
     }
-    return { OTIO_SCHEMA: 'Track.1', name, kind, children }
+    return {
+      OTIO_SCHEMA: 'Track.1',
+      name,
+      kind,
+      enabled: kind === 'Audio' ? !row.muted : !row.hidden,
+      metadata: { cutline: { trackId: row.id, type: row.type, locked: row.locked } },
+      children,
+    }
   }
 
-  const tracks = [
-    track(
-      'Soundtrack',
-      'Audio',
-      ordered.filter((c) => c.track === 'audio'),
-    ),
-    track('Camera audio', 'Audio', locationAudio),
-    track('Video', 'Video', video),
-    track(
-      'Titles',
-      'Video',
-      ordered.filter((c) => c.track === 'title'),
-    ),
-  ].filter((t) => t.children.length)
+  // OTIO stacks are bottom first. Give each camera its own sound row so
+  // simultaneous shots and their linked audio keep the same absolute cuts.
+  const audio = []
+  const visuals = []
+  for (const row of rows) {
+    const items = byTrack.get(row.id)!
+    if (!items.length) continue
+    if (row.type === 'audio') {
+      const name = project.timeline.tracks ? row.name : 'Soundtrack'
+      audio.push(track(row, name, 'Audio', items))
+    } else {
+      visuals.push(track(row, row.name, 'Video', items))
+      if (row.type !== 'video') continue
+      const sound = items.filter((c) => c.mediaId && assets.get(c.mediaId)?.hasAudio && c.volume)
+      const name = project.timeline.tracks ? row.name + ' audio' : 'Camera audio'
+      if (sound.length) audio.push(track(row, name, 'Audio', sound))
+    }
+  }
   return {
     OTIO_SCHEMA: 'Timeline.1',
     name: project.name,
-    metadata: { cutline: { width, height, fps } },
-    tracks: { OTIO_SCHEMA: 'Stack.1', name: 'tracks', children: tracks },
+    metadata: { cutline: { width, height, fps, beatTrackId: project.timeline.beatTrackId } },
+    tracks: { OTIO_SCHEMA: 'Stack.1', name: 'tracks', children: [...audio, ...visuals] },
   }
 }

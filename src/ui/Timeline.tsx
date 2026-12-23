@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -15,10 +16,12 @@ import {
   ChevronRight,
   Diamond,
   Ellipsis,
+  EyeOff,
   Expand,
   History,
   Layers,
   LoaderCircle,
+  Lock,
   Magnet,
   Minus,
   MousePointer2,
@@ -30,15 +33,22 @@ import {
   Trash2,
   Type,
   Video,
+  VolumeX,
 } from 'lucide-react'
 import { asset, type TimelineTab } from '../shared/bridge'
-import { durationOf, type Clip, type Track } from '../shared/model'
+import {
+  activeVideoAt,
+  durationOf,
+  trackIdOf,
+  visibleTracks,
+  type Clip,
+  type TimelineTrack,
+} from '../shared/model'
 import { beatTimes, sourceTime } from '../shared/edit'
 import { clock, IconButton, mobile, stamp, useEditor, Waveform } from './editor'
 import { keyframeLane, type Drag, type KeyframePoint } from './keyframe-lane'
 import { activityLabel, groupMessages } from './chatActivity'
 
-const tracks: Track[] = ['title', 'video', 'audio']
 const gutter = mobile ? 16 : 12
 
 function TimelineTabs() {
@@ -145,25 +155,70 @@ function PreviewTools() {
   )
 }
 
-function TrackLabel({ track }: { track: Track }) {
-  const { open, timelineTab, agent } = useEditor()
-  const Icon = { title: Type, video: Video, audio: Music2 }[track]
-  const name = { title: 'Title', video: 'Video', audio: 'Audio' }[track]
-  const label = name + ' track actions'
-  if (timelineTab === 'agent' || agent)
-    return (
-      <div>
-        <Icon /> {track === 'title' ? 'Titles' : name}
-      </div>
-    )
+function TrackLabel({ track }: { track: TimelineTrack }) {
+  const { open, timelineTab, agent, run } = useEditor()
+  const [over, setOver] = useState(false)
+  const Icon = { title: Type, video: Video, audio: Music2 }[track.type]
+  const label = track.name + ' track actions'
+  const flags = track.locked || track.hidden || track.muted
+  const content = (
+    <>
+      {(!flags || !mobile) && <Icon />}
+      <span>{track.name}</span>
+      {flags && (
+        <span className="track-flags">
+          {track.locked && <Lock size={13} aria-label="Locked" />}
+          {track.hidden && <EyeOff size={13} aria-label="Hidden" />}
+          {track.muted && <VolumeX size={13} aria-label="Muted" />}
+        </span>
+      )}
+    </>
+  )
+  if (timelineTab === 'agent' || agent) return <div title={track.name}>{content}</div>
+  const format = 'cutline/track-' + track.type
   return (
-    <button title={label} aria-label={label} aria-haspopup="dialog" onClick={() => open({ track })}>
-      <Icon /> {track === 'title' ? 'Titles' : name} <Ellipsis />
+    <button
+      title={label}
+      aria-label={label}
+      aria-haspopup="dialog"
+      onClick={() => open({ track: track.id })}
+      draggable={!mobile && !track.locked}
+      className={over ? 'track-over' : undefined}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData(format, track.id)
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(format)) return
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false)
+        const trackId = e.dataTransfer.getData(format)
+        if (!trackId || trackId === track.id) return
+        e.preventDefault()
+        void run('reorder_track', { trackId, targetId: track.id })
+      }}
+    >
+      {content}
+      {!mobile && !flags && <Ellipsis />}
     </button>
   )
 }
 
-function KeyframeLane({ scale, drag }: { scale: number; drag?: Drag }) {
+function KeyframeLane({
+  track,
+  clips,
+  scale,
+  drag,
+}: {
+  track: TimelineTrack
+  clips: Clip[]
+  scale: number
+  drag?: Drag
+}) {
   const {
     previewProject: project,
     clip,
@@ -174,8 +229,8 @@ function KeyframeLane({ scale, drag }: { scale: number; drag?: Drag }) {
     timelineTab,
     agent,
   } = useEditor()
-  const readOnly = timelineTab === 'agent' || !!agent
-  const { clips, fps } = project.timeline
+  const readOnly = timelineTab === 'agent' || !!agent || !!track.locked
+  const { fps } = project.timeline
   const { spans, groups } = useMemo(
     () => keyframeLane(clips, scale, gutter * 2, drag),
     [clips, scale, drag],
@@ -201,7 +256,7 @@ function KeyframeLane({ scale, drag }: { scale: number; drag?: Drag }) {
     return edge + name + ' · ' + stamp(point.time, fps) + ' · ' + Number(point.zoom.toFixed(2)) + '×'
   }
   return (
-    <div className="lane keyframes" role="group" aria-label="Zoom keyframes">
+    <div className="lane keyframes" role="group" aria-label={track.name + ' zoom keyframes'}>
       {spans.map((span) => (
         <div
           key={span.id}
@@ -296,6 +351,8 @@ function gesture(
   window.addEventListener('pointercancel', stop)
 }
 
+type ClipDrag = Drag & { offsetY: number; destination?: string; invalid?: boolean }
+
 export function TimelineEditor() {
   const {
     previewProject: project,
@@ -317,12 +374,13 @@ export function TimelineEditor() {
   const { timeline, media } = project
   const total = durationOf(timeline)
   const rail = useRef<HTMLDivElement>(null)
+  const labels = useRef<HTMLDivElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(700)
   const [zoom, setZoom] = useState(1)
   const [snapping, snap] = useState(true)
-  const [drag, setDrag] = useState<Drag>()
-  const [target, setTarget] = useState<{ track: Track; time: number }>()
+  const [drag, setDrag] = useState<ClipDrag>()
+  const [target, setTarget] = useState<{ trackId: string; time: number }>()
   const [tool, setTool] = useState<'select' | 'split'>('select')
   const beats = useMemo(() => beatTimes(project), [project])
   // Leave the full first and last keyframe targets reachable at fit zoom.
@@ -336,9 +394,56 @@ export function TimelineEditor() {
     3600
   const ruler = Array.from({ length: Math.ceil(span / scale / step) }, (_, i) => i * step)
   const clips = timeline.clips
-  const current =
-    clip ?? clips.find((c) => c.track === 'video' && c.start <= time && c.start + c.duration > time)
-  const inClip = current && current.start < time && time < current.start + current.duration
+  const rows = useMemo(() => {
+    const byTrack = new Map<string, Clip[]>()
+    for (const c of clips) {
+      const id = trackIdOf(c)
+      if (!byTrack.has(id)) byTrack.set(id, [])
+      byTrack.get(id)!.push(c)
+    }
+    return visibleTracks(timeline).map((track) => {
+      const items = byTrack.get(track.id) ?? []
+      const keyframes = track.type === 'video' && items.some((c) => c.keyframes?.length)
+      return { track, items, keyframes }
+    })
+  }, [timeline, clips])
+  const rowSizes = rows.map(
+    ({ track, keyframes }) => 'var(--' + track.type + '-row)' + (keyframes ? ' var(--keys-row)' : ''),
+  )
+  const current = clip ?? activeVideoAt(timeline, time)
+  const locked = current && rows.some(({ track }) => track.id === trackIdOf(current) && track.locked)
+  const inClip = current && !locked && current.start < time && time < current.start + current.duration
+  const previousRows = useRef(rows)
+  useLayoutEffect(() => {
+    // A move on the phone can finish while the inspector covers the timeline.
+    // Wait until it has layout again before measuring the destination.
+    if (mobile && panel !== 'timeline') return
+    const before = previousRows.current
+    previousRows.current = rows
+    const area = scroll.current!
+    if (readOnly || before === rows || area.scrollHeight <= area.clientHeight) return
+    const previous = new Set(before.map(({ track }) => track.id))
+    let destination = rows.find(({ track }) => !previous.has(track.id))
+    if (!destination) {
+      const origins = new Map(
+        before.flatMap(({ items }) => items.map((c) => [c.id, trackIdOf(c)] as const)),
+      )
+      destination = rows.find(({ items, track }) =>
+        items.some((c) => origins.has(c.id) && origins.get(c.id) !== track.id),
+      )
+    }
+    if (!destination) return
+    const lane = Array.from(rail.current!.querySelectorAll<HTMLElement>('[data-track-id]')).find(
+      (el) => el.dataset.trackId === destination.track.id,
+    )
+    if (!lane) return
+    const rect = lane.getBoundingClientRect()
+    const top = rail.current!.querySelector('.ruler')!.getBoundingClientRect().bottom
+    const bottom = area.getBoundingClientRect().top + area.clientHeight
+    // scrollIntoView would also move the zoomed rail and the surrounding editor.
+    if (rect.top < top) area.scrollTop += rect.top - top
+    else if (rect.bottom > bottom) area.scrollTop += rect.bottom - bottom
+  }, [rows, panel, readOnly])
   useEffect(() => {
     if (!mobile) return
     // The rail handles movement in pointer events. Suppress WebView's native
@@ -351,10 +456,12 @@ export function TimelineEditor() {
     return () => node.removeEventListener('touchmove', preventFling)
   }, [])
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width > 0) setWidth(entry.contentRect.width)
+    const observer = new ResizeObserver(() => {
+      const available = scroll.current!.clientWidth - labels.current!.offsetWidth
+      if (available > 0) setWidth(available)
     })
     observer.observe(scroll.current!)
+    observer.observe(labels.current!)
     return () => observer.disconnect()
   }, [])
   useLayoutEffect(() => {
@@ -401,14 +508,16 @@ export function TimelineEditor() {
     if (!e.isPrimary || e.button !== 0) return
     setPlaying(false)
     const x = e.clientX
+    const y = e.clientY
     const left = scroll.current!.scrollLeft
+    const top = scroll.current!.scrollTop
     const pos = at(x)
     let swiped = false
     gesture(
       e,
       (p) => {
-        if (Math.abs(p.clientX - x) > 6) swiped = true
-        if (swiped) scroll.current!.scrollLeft = left + x - p.clientX
+        if (Math.max(Math.abs(p.clientX - x), Math.abs(p.clientY - y)) > 6) swiped = true
+        if (swiped) scroll.current!.scrollTo(left + x - p.clientX, top + y - p.clientY)
       },
       () => {
         if (swiped) return
@@ -418,7 +527,7 @@ export function TimelineEditor() {
     )
   }
   function grab(e: Pointer, c: Clip, edge?: 'left' | 'right') {
-    if (readOnly) {
+    if (readOnly || rows.some(({ track }) => track.id === trackIdOf(c) && track.locked)) {
       e.stopPropagation()
       return mobile ? panOrSelect(e, c) : scrub(e)
     }
@@ -434,14 +543,19 @@ export function TimelineEditor() {
     }
     select(c, !mobile)
     const x = e.clientX
+    const y = e.clientY
+    const sourceLane = e.currentTarget.closest<HTMLElement>('[data-track-id]')!
     const end = c.start + c.duration,
       frame = 1 / timeline.fps
-    let moved: Drag | undefined
+    let moved: ClipDrag | undefined
     function move(p: PointerEvent) {
-      if (!moved && Math.abs(x - p.clientX) < (mobile ? 6 : 3)) return
-      const delta = (p.clientX - x) / scale
+      const threshold = mobile ? 6 : 3
+      if (!moved && Math.abs(x - p.clientX) < threshold && (edge || Math.abs(y - p.clientY) < threshold))
+        return
+      const horizontal = Math.abs(x - p.clientX) >= threshold
+      const delta = horizontal ? (p.clientX - x) / scale : 0
       const start =
-        edge === 'right'
+        edge === 'right' || !horizontal
           ? c.start
           : Math.min(edge === 'left' ? end - frame : Infinity, quantize(c.start + delta, c.id))
       const duration =
@@ -450,7 +564,22 @@ export function TimelineEditor() {
           : edge === 'right'
             ? Math.max(frame, quantize(end + delta, c.id) - start)
             : c.duration
-      moved = { start, duration, id: c.id }
+      moved = { start, duration, id: c.id, offsetY: 0 }
+      if (!edge) {
+        // Keep the block mounted in the source row while dragging. Reparenting it
+        // would release touch capture and cancel the gesture on Android.
+        for (const lane of rail.current!.querySelectorAll<HTMLElement>('[data-track-id]')) {
+          const rect = lane.getBoundingClientRect()
+          if (p.clientY < rect.top || p.clientY >= rect.bottom) continue
+          if (lane !== sourceLane) {
+            const row = rows.find(({ track }) => track.id === lane.dataset.trackId)
+            moved.destination = row?.track.id
+            moved.invalid = row?.track.type !== c.track || row.track.locked
+            moved.offsetY = rect.top - sourceLane.getBoundingClientRect().top
+          }
+          break
+        }
+      }
       setDrag(moved)
     }
     function endDrag() {
@@ -461,6 +590,11 @@ export function TimelineEditor() {
       }
       const { start, duration } = moved
       const clipId = c.id
+      if (moved.invalid) return
+      if (moved.destination) {
+        void run('move_clip', { clipId, start, trackId: moved.destination })
+        return
+      }
       if (edge === 'left' && start > c.start) void run('trim_clip', { clipId, from: start - c.start })
       else if (edge) {
         const source = media.find((m) => m.id === c.mediaId)
@@ -472,7 +606,7 @@ export function TimelineEditor() {
       } else {
         const target = clips.find(
           (other) =>
-            other.track === c.track &&
+            trackIdOf(other) === trackIdOf(c) &&
             other.id !== c.id &&
             start + duration / 2 >= other.start &&
             start + duration / 2 < other.start + other.duration,
@@ -483,21 +617,19 @@ export function TimelineEditor() {
     }
     gesture(e, move, endDrag, () => setDrag(undefined))
   }
-  function drop(e: DragEvent, track: Track) {
+  function drop(e: DragEvent, track: TimelineTrack, items: Clip[]) {
     e.preventDefault()
     setTarget(undefined)
-    if (readOnly) return
+    if (readOnly || track.locked) return
     const mediaId = e.dataTransfer.getData('cutline/media')
-    if (mediaId && track !== 'title') {
-      const end = Math.max(0, ...clips.filter((c) => c.track === track).map((c) => c.start + c.duration))
+    if (mediaId && track.type !== 'title') {
+      const end = Math.max(0, ...items.map((c) => c.start + c.duration))
       let start = quantize(at(e.clientX))
-      const occupied = clips.find(
-        (c) => c.track === track && c.start < start && c.start + c.duration > start,
-      )
+      const occupied = items.find((c) => c.start < start && c.start + c.duration > start)
       if (occupied)
         start = occupied.start + (start - occupied.start > occupied.duration / 2 ? occupied.duration : 0)
       if (start > end && start - end < 10 / scale) start = end
-      void run('insert_clip', { mediaId, track, start, ripple: true })
+      void run('insert_clip', { mediaId, track: track.type, trackId: track.id, start, ripple: true })
     }
   }
   function resize(e: Pointer) {
@@ -588,7 +720,7 @@ export function TimelineEditor() {
                 </IconButton>
                 <IconButton
                   label="Delete clip (Del)"
-                  disabled={!clip}
+                  disabled={!clip || locked}
                   onClick={() => run('remove_clip', { clipId: clip!.id })}
                 >
                   <Trash2 />
@@ -636,67 +768,89 @@ export function TimelineEditor() {
         </>
       )}
       <div
-        className="track-area"
+        className="track-area track-scroll"
+        ref={scroll}
+        style={{ gridTemplateRows: ['var(--ruler-row)', ...rowSizes].join(' ') }}
         id="timeline-tracks"
         role="tabpanel"
         aria-labelledby={timelineTab + '-tab'}
       >
-        <div className="track-labels lanes">
-          <div>
-            <Clapperboard size={14} /> {Math.round(timeline.fps)} fps
+        <div className="track-labels lanes" ref={labels}>
+          <div className="track-corner">
+            {readOnly && <Clapperboard size={14} />}
+            {(!mobile || readOnly) && <span>{Math.round(timeline.fps)} fps</span>}
+            {!readOnly && (
+              <IconButton label="Add track" onClick={() => open('add-track')}>
+                <Plus />
+              </IconButton>
+            )}
           </div>
-          <TrackLabel track="title" />
-          <TrackLabel track="video" />
-          <div className="keyframe-label" title="Zoom keyframes">
-            <Diamond size={14} fill="currentColor" /> Keyframes
-          </div>
-          <TrackLabel track="audio" />
+          {rows.map(({ track, keyframes }) => (
+            <Fragment key={track.id}>
+              <TrackLabel track={track} />
+              {keyframes && (
+                <div className="keyframe-label" title={track.name + ' zoom keyframes'}>
+                  <Diamond size={14} fill="currentColor" /> Keyframes
+                </div>
+              )}
+            </Fragment>
+          ))}
         </div>
-        <div className="track-scroll" ref={scroll}>
-          <div
-            className={'lanes rail ' + (readOnly ? 'read-only' : tool)}
-            ref={rail}
-            style={{ width: span, marginLeft: gutter }}
-            onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('.lane')) {
-                if (mobile) return panOrSelect(e)
-                if (!readOnly) select()
-              }
-              scrub(e)
-            }}
-          >
-            <div className="ruler" style={{ backgroundSize: (step * scale) / 5 + 'px 5px' }}>
-              {ruler.map((t) => (
-                <span key={t} style={{ left: t * scale }}>
-                  {clock(t)}
-                  {t % 1 ? '.' + String(Math.round((t % 1) * 100)).padStart(2, '0') : ''}
-                </span>
+        <div
+          className={'lanes rail ' + (readOnly ? 'read-only' : tool)}
+          ref={rail}
+          style={{ width: span, marginLeft: gutter }}
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('.lane')) {
+              if (mobile) return panOrSelect(e)
+              if (!readOnly) select()
+            }
+            scrub(e)
+          }}
+        >
+          <div className="ruler" style={{ backgroundSize: (step * scale) / 5 + 'px 5px' }}>
+            {ruler.map((t) => (
+              <span key={t} style={{ left: t * scale }}>
+                {clock(t)}
+                {t % 1 ? '.' + String(Math.round((t % 1) * 100)).padStart(2, '0') : ''}
+              </span>
+            ))}
+            {beats
+              .filter((_, i) => !(i % Math.max(1, Math.ceil(beats.length / 2000))))
+              .map((t, i) => (
+                <i className="beat" key={i} style={{ left: t * scale }} />
               ))}
-              {beats
-                .filter((_, i) => !(i % Math.max(1, Math.ceil(beats.length / 2000))))
-                .map((t, i) => (
-                  <i className="beat" key={i} style={{ left: t * scale }} />
-                ))}
-            </div>
-            {tracks.map((track) => (
-              <div
-                key={track}
-                className={'lane ' + track}
-                onDragOver={(e) => {
-                  if (!readOnly && track !== 'title' && e.dataTransfer.types.includes('cutline/media')) {
-                    e.preventDefault()
-                    setTarget({ track, time: quantize(at(e.clientX)) })
+          </div>
+          {rows.map(({ track: row, items, keyframes }) => {
+            const track = row.type
+            const disabled = readOnly || row.locked
+            return (
+              <Fragment key={row.id}>
+                <div
+                  data-track-id={row.id}
+                  className={
+                    'lane ' +
+                    track +
+                    (row.locked ? ' locked' : '') +
+                    (row.hidden || (track === 'audio' && row.muted) ? ' dim' : '')
                   }
-                }}
-                onDragLeave={() => setTarget(undefined)}
-                onDrop={(e) => drop(e, track)}
-              >
-                {target?.track === track && (
-                  <i className="drop-target" style={{ left: target.time * scale }} />
-                )}
-                {clips
-                  .filter((c) => c.track === track)
-                  .map((c) => {
+                  onDragOver={(e) => {
+                    if (
+                      !disabled &&
+                      track !== 'title' &&
+                      e.dataTransfer.types.includes('cutline/media')
+                    ) {
+                      e.preventDefault()
+                      setTarget({ trackId: row.id, time: quantize(at(e.clientX)) })
+                    }
+                  }}
+                  onDragLeave={() => setTarget(undefined)}
+                  onDrop={(e) => drop(e, row, items)}
+                >
+                  {target?.trackId === row.id && (
+                    <i className="drop-target" style={{ left: target.time * scale }} />
+                  )}
+                  {items.map((c) => {
                     const source = media.find((m) => m.id === c.mediaId)
                     const poster = track === 'video' ? asset(source?.poster) : undefined
                     const view = c.id === drag?.id ? drag : c
@@ -704,14 +858,22 @@ export function TimelineEditor() {
                     return (
                       <div
                         key={c.id}
-                        className={'block' + (c.id === clip?.id ? ' selected' : '')}
+                        className={
+                          'block' +
+                          (c.id === clip?.id ? ' selected' : '') +
+                          (c.id === drag?.id && drag.invalid ? ' invalid-drop' : '')
+                        }
                         title={name + ' · ' + c.duration.toFixed(2) + ' s'}
                         style={{
                           left: view.start * scale,
                           width: Math.max(2, view.duration * scale - 1),
+                          transform:
+                            c.id === drag?.id && drag.offsetY
+                              ? 'translateY(' + drag.offsetY + 'px)'
+                              : undefined,
                         }}
                         onPointerDown={(e) => grab(e, c)}
-                        onDoubleClick={readOnly ? undefined : () => select(c)}
+                        onDoubleClick={disabled ? undefined : () => select(c)}
                       >
                         {poster && (
                           <div className="frames" style={{ backgroundImage: 'url("' + poster + '")' }} />
@@ -737,7 +899,7 @@ export function TimelineEditor() {
                           {name}
                           {c.speed !== 1 ? ' · ' + c.speed + '×' : ''}
                         </span>
-                        {!readOnly && (
+                        {!disabled && (
                           <>
                             <i className="handle left" onPointerDown={(e) => grab(e, c, 'left')} />
                             <i className="handle right" onPointerDown={(e) => grab(e, c, 'right')} />
@@ -746,12 +908,13 @@ export function TimelineEditor() {
                       </div>
                     )
                   })}
-              </div>
-            ))}
-            <KeyframeLane scale={scale} drag={drag} />
-            <div className="playhead" style={{ left: Math.min(span - 1, time * scale) }}>
-              <i />
-            </div>
+                </div>
+                {keyframes && <KeyframeLane track={row} clips={items} scale={scale} drag={drag} />}
+              </Fragment>
+            )
+          })}
+          <div className="playhead" style={{ left: Math.min(span - 1, time * scale) }}>
+            <i />
           </div>
         </div>
       </div>
@@ -773,7 +936,7 @@ export function TimelineEditor() {
             <History />
             History
           </button>
-          <button disabled={!clip} onClick={() => open('remove')}>
+          <button disabled={!clip || locked} onClick={() => open('remove')}>
             <Trash2 />
             Delete
           </button>

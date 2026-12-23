@@ -1,5 +1,6 @@
 export { edit, editSchemas, editTools } from './commands'
 export { validateTimeline } from './validation'
-export { beatTimes, evaluateSync } from './sync'
+export { beatTimes, beatTrackOf, evaluateSync } from './sync'
 export { gainAt, localTimeAt, segments, sourceTime, zoomAt } from './timing'
 export { toOtio } from './otio'
+export { audibleTracks, visibleTitles, visualSegments } from './render-plan'

@@ -108,6 +108,42 @@ test('a greeting can be answered immediately without editing schemas or a librar
   assert.equal(store.messages.at(-1)?.text, 'Hi!')
 })
 
+test('a track edit discovered mid-turn receives the original rows and can add an overlapping title', async (t) => {
+  const { options, store } = fixture(t.signal, () => done)
+  let round = 0
+  await assistApi({
+    ...options,
+    args: { prompt: '加上重疊的字幕' },
+    async complete({ messages, tools }) {
+      const [system, context] = messages as { content: string }[]
+      if (++round === 1) {
+        assert.doesNotMatch(system.content, /trackId/)
+        assert.doesNotMatch(context.content, /"tracks"/)
+        return { choices: [{ message: batch(call('find_tools', { query: 'add_title' })) }] }
+      }
+      assert.ok(offered(tools).includes('add_title'))
+      assert.match(system.content, /trackId/)
+      assert.match(context.content, /"tracks"/)
+      if (round === 2)
+        return {
+          choices: [
+            {
+              message: batch(
+                title('Base'),
+                call('add_title', { text: 'Translation', start: 0, newTrack: true }),
+              ),
+            },
+          ],
+        }
+      return { choices: [{ message: done }] }
+    },
+  })
+  const [base, translation] = store.project.timeline.clips
+  assert.equal(translation.start, base.start)
+  assert.ok(translation.trackId)
+  assert.notEqual(translation.trackId, base.track)
+})
+
 test('a provider can discover an action by name, use its native schema and start the next turn fresh', async (t) => {
   const { options, store } = fixture(t.signal, () => done)
   let round = 0

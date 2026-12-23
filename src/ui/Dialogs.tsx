@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { BookmarkPlus, Check, ChevronRight, FileVideo, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { durationOf } from '../shared/model'
+import { durationOf, tracksOf } from '../shared/model'
 import { asset } from '../shared/bridge'
 import { clock, type Dialog, invoke, mobile, useEditor } from './editor'
 import { showModal } from './dialog-motion'
@@ -10,7 +10,8 @@ import { Settings } from './Settings'
 import { CloudProviderSettings } from './CloudSettings'
 import { ComposeMusic } from './ComposeMusic'
 import { InferenceSettings } from './Inference'
-import { TrackActions, trackNames } from './TrackActions'
+import { TrackActions } from './TrackActions'
+import { TrackInsert } from './TrackPlacement'
 import { Creative, Storyboard } from './Production'
 import { Discovery } from './Discovery'
 import { YouTube } from './YouTube'
@@ -26,6 +27,7 @@ const titles = {
   youtube: 'Import from YouTube',
   checkpoint: 'Save checkpoint',
   title: 'Add title',
+  'add-track': 'Add track',
   canvas: 'Canvas',
   sync: 'Beat sync',
   export: 'Export',
@@ -41,7 +43,7 @@ function Body({
 }: {
   dialog: Exclude<Dialog, 'inference' | 'composer-model' | 'help' | { track: string }>
 }) {
-  const { project, projects, open, run, notify, checkpoints, time, seek, clip } = useEditor()
+  const { project, projects, open, run, notify, checkpoints, clip } = useEditor()
   const { width, height, fps, clips } = project.timeline
   const [value, change] = useState(d === 'rename' ? project.name : '')
   const [dims, setDims] = useState([width, height, fps])
@@ -57,6 +59,9 @@ function Body({
     return <video autoPlay playsInline controls src={asset(d.preview)} className="preview" />
   }
   switch (d) {
+    case 'title':
+    case 'add-track':
+      return <TrackInsert titleOnly={d === 'title'} />
     case 'youtube':
       return cloud ? null : <YouTube />
     case 'discover':
@@ -288,13 +293,11 @@ function Body({
       const command = {
         new: 'create',
         checkpoint: 'checkpoint',
-        title: 'add_title',
         rename: 'rename',
       }[d]
       async function save() {
-        const result = await run(command, d === 'title' ? { text: value, start: time } : { name: value })
+        const result = await run(command, { name: value })
         if (!result) return
-        if (d === 'title') seek(time)
         open()
       }
       return (
@@ -305,21 +308,15 @@ function Body({
           }}
         >
           <label className="field">
-            {d === 'title' ? 'Text' : 'Name'}
-            <input
-              autoFocus
-              value={value}
-              maxLength={d === 'title' ? 2000 : 80}
-              placeholder={d === 'title' ? 'Your title' : ''}
-              onChange={(e) => change(e.target.value)}
-            />
+            Name
+            <input autoFocus value={value} maxLength={80} onChange={(e) => change(e.target.value)} />
           </label>
           <div className="actions end">
             <button type="button" className="btn" onClick={() => open()}>
               Cancel
             </button>
             <button className="primary" disabled={!value.trim()}>
-              {d === 'new' ? 'Create' : d === 'title' ? 'Add title' : 'Save'}
+              {d === 'new' ? 'Create' : 'Save'}
             </button>
           </div>
         </form>
@@ -437,7 +434,11 @@ function Help({ saving, setSaving }: { saving: boolean; setSaving: (value: boole
 }
 
 export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactNode }) {
-  const { open } = useEditor()
+  const { open, project } = useEditor()
+  const track =
+    typeof dialog === 'object' && 'track' in dialog
+      ? tracksOf(project.timeline).find((row) => row.id === dialog.track)
+      : undefined
   const [ref, attach] = useDialogRef()
   const [saving, setSaving] = useState(false)
   useEffect(() => {
@@ -452,7 +453,7 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
         : 'creative' in dialog
           ? (dialog.creative?.name ?? 'Save creative template')
           : 'track' in dialog
-            ? trackNames[dialog.track] + ' track'
+            ? (track?.name ?? 'Track')
             : 'compose' in dialog
               ? 'Compose music'
               : 'importUrl' in dialog
@@ -505,7 +506,7 @@ export function Dialogs({ dialog, children }: { dialog: Dialog; children: ReactN
         ) : dialog === 'help' ? (
           <Help saving={saving} setSaving={setSaving} />
         ) : typeof dialog === 'object' && 'track' in dialog ? (
-          <TrackActions track={dialog.track} saving={saving} setSaving={setSaving} />
+          track && <TrackActions track={track} saving={saving} setSaving={setSaving} />
         ) : (
           <Body dialog={dialog} />
         )}

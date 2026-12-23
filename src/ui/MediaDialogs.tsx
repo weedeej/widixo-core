@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { AudioLines, Check, Download, FolderOpen, Plus, Trash2 } from 'lucide-react'
 import { asset } from '../shared/bridge'
-import type { Media } from '../shared/model'
+import { visibleTracks, type Media } from '../shared/model'
+import { initialTrack, TrackPlacement } from './TrackPlacement'
 import { evaluateSync } from '../shared/edit'
 import { clock, mobile, stamp, useEditor, Waveform } from './editor'
 import { SourcePlayer } from './SourcePlayer'
@@ -55,8 +56,10 @@ export function ImportUrl({ onImported }: { onImported: (id: string) => void }) 
 }
 
 export function Source({ item }: { item: Media }) {
-  const { project, missing, run, open, progress, setPanel } = useEditor()
+  const { project, missing, run, open, progress, setPanel, clip } = useEditor()
   const m = project.media.find((m) => m.id === item.id) ?? item
+  const type = m.kind === 'audio' ? 'audio' : 'video'
+  const [trackId, setTrack] = useState(() => initialTrack(project.timeline, type, clip))
   const [note, setNote] = useState(m.context ?? '')
   const [sheet, setSheet] = useState('')
   const [revision, refresh] = useState(0)
@@ -202,6 +205,7 @@ export function Source({ item }: { item: Media }) {
             ))}
         </div>
       )}
+      {!offline && <TrackPlacement type={type} value={trackId} onChange={setTrack} />}
       <div className="actions">
         <button
           className="danger"
@@ -227,7 +231,13 @@ export function Source({ item }: { item: Media }) {
           className="primary"
           disabled={offline || !!progress}
           onClick={async () => {
-            if ((await save()) && (await run('insert_clip', { mediaId: m.id }))) {
+            if (
+              (await save()) &&
+              (await run('insert_clip', {
+                mediaId: m.id,
+                ...(trackId ? { trackId } : { newTrack: true }),
+              }))
+            ) {
               open()
               if (mobile) setPanel('timeline')
             }
@@ -245,8 +255,23 @@ export function Sync() {
   const { project, run, open, seek } = useEditor()
   const stats = evaluateSync(project)
   const sources = project.media.filter((m) => m.hasAudio)
+  const tracks = visibleTracks(project.timeline).filter((t) => t.type !== 'title')
   return (
     <>
+      <label className="field">
+        Beat track
+        <select
+          value={project.timeline.beatTrackId ?? ''}
+          onChange={(e) => run('set_beat_track', e.target.value ? { trackId: e.target.value } : {})}
+        >
+          <option value="">Automatic</option>
+          {tracks.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.name}
+            </option>
+          ))}
+        </select>
+      </label>
       {sources.length ? (
         sources.map((m) => (
           <div key={m.id} className="info-row">
@@ -274,7 +299,7 @@ export function Sync() {
             {Math.round(stats.score * 100)}% of cuts within {stats.toleranceMs} ms
           </h4>
           {stats.cuts.map((c) => (
-            <div key={c.clipId} className="info-row">
+            <div key={c.clipId + '-' + c.time} className="info-row">
               <button
                 onClick={() => {
                   seek(c.time)
@@ -286,7 +311,10 @@ export function Sync() {
               <div className="spacer" />
               {c.onBeat && <Check />}
               {c.offsetMs} ms
-              <button className="btn" onClick={() => run('snap_to_beat', { clipId: c.clipId })}>
+              <button
+                className="btn"
+                onClick={() => run('snap_to_beat', { clipId: c.clipId, edge: c.edge })}
+              >
                 Snap
               </button>
             </div>

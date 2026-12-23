@@ -1,7 +1,8 @@
-import { command, findClip } from './operation'
+import { command, editableTrack, findClip } from './operation'
 import { sceneTools } from './scene-tools'
+import { destination, placement, trackTools } from './track-tools'
 import { z } from 'zod'
-import type { Clip, Command, Project, Timeline, Track } from '../model'
+import { trackIdOf, tracksOf, type Clip, type Command, type Project, type Timeline } from '../model'
 import { beatTimes, nearestBeat } from './sync'
 import { epsilon, fitSource, localTimeAt, sourceTime, subclip } from './timing'
 import {
@@ -21,16 +22,39 @@ import {
   zoomPoint,
 } from './validation'
 
-function trackEnd(project: Project, track: Track): number {
+function trackEnd(project: Project, id: string): number {
   return project.timeline.clips.reduce(
-    (end, c) => (c.track === track ? Math.max(end, c.start + c.duration) : end),
+    (end, c) => (trackIdOf(c) === id ? Math.max(end, c.start + c.duration) : end),
     0,
   )
 }
 
+/** Keep simultaneous titles legible without moving any existing text. */
+function placeTitle(timeline: Timeline, clip: Clip) {
+  if (clip.position || !timeline.tracks) return
+  const others = new Set(
+    timeline.tracks
+      .filter((t) => t.type === 'title' && !t.hidden && t.id !== trackIdOf(clip))
+      .map((t) => t.id),
+  )
+  const occupied = new Set(
+    timeline.clips
+      .filter(
+        (c) =>
+          others.has(trackIdOf(c)) &&
+          c.start < clip.start + clip.duration - epsilon &&
+          clip.start < c.start + c.duration - epsilon,
+      )
+      .map((c) => c.position ?? 'center'),
+  )
+  if (!occupied.has('center')) return
+  if (!occupied.has('bottom')) clip.position = 'bottom'
+  else if (!occupied.has('top')) clip.position = 'top'
+}
+
 function rippleAfter(project: Project, clip: Clip, delta: number) {
   for (const c of project.timeline.clips) {
-    if (c.track === clip.track && c !== clip && c.start >= clip.start - epsilon)
+    if (trackIdOf(c) === trackIdOf(clip) && c !== clip && c.start >= clip.start - epsilon)
       c.start = Math.max(0, c.start + delta)
   }
 }
@@ -38,6 +62,7 @@ function rippleAfter(project: Project, clip: Clip, delta: number) {
 const clipId = z.string().min(1)
 const ripple = z.boolean().optional().describe('Shift following clips on the same track')
 const mediaArgs = {
+  ...placement,
   mediaId: z.string().min(1),
   start: time.optional(),
   sourceIn: time.optional(),
@@ -52,16 +77,18 @@ const insertArgs = { ...mediaArgs, track: mediaTrack.optional() }
 function insert(project: Project, a: z.infer<z.ZodObject<typeof insertArgs>>) {
   const media = project.media.find((m) => m.id === a.mediaId)
   if (!media) throw new Error('Choose an imported media ID')
-  const track = a.track ?? (media.kind === 'audio' ? 'audio' : 'video')
+  const row = destination(project.timeline, a, media.kind === 'audio' ? 'audio' : 'video')
+  if (row.type === 'title') throw new Error('Choose a video or audio track')
   const sourceIn = a.sourceIn ?? 0
   const speed = a.speed ?? 1
   const clip: Clip = {
     id: crypto.randomUUID(),
     mediaId: media.id,
-    track,
+    track: row.type,
+    ...(row.id !== row.type && { trackId: row.id }),
     sourceIn,
     speed,
-    start: a.start ?? trackEnd(project, track),
+    start: a.start ?? trackEnd(project, row.id),
     duration: a.duration ?? (media.kind === 'image' ? 3 : (media.duration - sourceIn) / speed),
     volume: a.volume ?? 1,
   }
@@ -101,7 +128,8 @@ function snap(project: Project, c: Clip, edge: 'start' | 'end', downbeats = fals
       ? c
       : project.timeline.clips.find(
           (other) =>
-            other.track === c.track && Math.abs(other.start + other.duration - target) <= epsilon,
+            trackIdOf(other) === trackIdOf(c) &&
+            Math.abs(other.start + other.duration - target) <= epsilon,
         )
   if (before) {
     const length = before.duration + delta
@@ -118,39 +146,44 @@ function snap(project: Project, c: Clip, edge: 'start' | 'end', downbeats = fals
 
 const tools = {
   ...sceneTools,
+  ...trackTools,
   insert_clip: command(
     insertArgs,
-    'Append by default. Duration is output seconds. Use ripple at a cut to make space.',
+    'Insert on trackId or set newTrack to create a track. Append by default. Use ripple at a cut to make space.',
     insert,
   ),
   append_clips: command(
-    { mediaIds: z.array(mediaArgs.mediaId).min(1) },
-    'Append complete sources in the supplied order as one undoable edit. Audio goes to the audio track. Images and video go to the video track.',
-    (p, { mediaIds }) => {
-      for (const mediaId of mediaIds) insert(p, { mediaId })
+    { mediaIds: z.array(mediaArgs.mediaId).min(1), trackId: placement.trackId },
+    'Append sources in order on trackId. Omit it for the original audio and video tracks by media type.',
+    (p, { mediaIds, trackId }) => {
+      for (const mediaId of mediaIds) insert(p, { mediaId, trackId })
     },
   ),
   add_audio_track: command(
     mediaArgs,
-    'Place audio from a sound or video file on the audio track.',
+    'Place audio from a sound or video file on an audio track. Use trackId or set newTrack.',
     (p, a) => {
       insert(p, { ...a, track: 'audio' })
     },
   ),
   add_title: command(
-    { ...title.shape, start: time.optional(), duration: duration.optional() },
-    'Place an editable text overlay. Color is #RRGGBB.',
-    (p, a) => {
-      p.timeline.clips.push({
+    { ...title.shape, ...placement, start: time.optional(), duration: duration.optional() },
+    'Place an editable text overlay on trackId or set newTrack. Color is #RRGGBB.',
+    (p, { trackId, newTrack, ...a }) => {
+      const row = destination(p.timeline, { trackId, newTrack, track: 'title' }, 'title')
+      const clip: Clip = {
         ...a,
         id: crypto.randomUUID(),
         track: 'title',
-        start: a.start ?? trackEnd(p, 'title'),
+        ...(row.id !== 'title' && { trackId: row.id }),
+        start: a.start ?? trackEnd(p, row.id),
         duration: a.duration ?? 3,
         sourceIn: 0,
         volume: 1,
         speed: 1,
-      })
+      }
+      placeTitle(p.timeline, clip)
+      p.timeline.clips.push(clip)
     },
   ),
   update_title: command(
@@ -165,46 +198,6 @@ const tools = {
     if (a.ripple) rippleAfter(p, c, -c.duration)
     p.timeline.clips.splice(p.timeline.clips.indexOf(c), 1)
   }),
-  clear_track: command(
-    { track },
-    'Remove all clips from one track in one edit. Keep the other tracks and all imported media.',
-    (p, a) => {
-      p.timeline.clips = p.timeline.clips.filter((c) => c.track !== a.track)
-    },
-  ),
-  shift_track: command(
-    { track, seconds: z.number() },
-    'Move every clip on one track by signed seconds, keeping gaps. Negative moves earlier. No clip may start before zero.',
-    (p, a) => {
-      for (const c of p.timeline.clips) {
-        if (c.track !== a.track) continue
-        const start = c.start + a.seconds
-        if (start < -epsilon) throw new Error('The shift would move a clip before the timeline starts')
-        c.start = Math.max(0, start)
-      }
-    },
-  ),
-  close_track_gaps: command(
-    { track, preserveLeadingGap: z.boolean().optional() },
-    'Pack clips on one track in playback order from zero. Set preserveLeadingGap to keep the first start time.',
-    (p, a) => {
-      const clips = p.timeline.clips.filter((c) => c.track === a.track).sort((a, b) => a.start - b.start)
-      let end = a.preserveLeadingGap ? (clips[0]?.start ?? 0) : 0
-      for (const c of clips) {
-        if (Math.abs(c.start - end) > epsilon) c.start = end
-        end = c.start + c.duration
-      }
-    },
-  ),
-  set_track_volume: command(
-    { track: mediaTrack, volume },
-    'Set every clip on one track to the same linear gain (0–4). 0 mutes, 1 restores source level. Video controls camera audio.',
-    (p, a) => {
-      for (const c of p.timeline.clips) {
-        if (c.track === a.track) c.volume = a.volume
-      }
-    },
-  ),
   split_clip: command({ clipId, time }, 'Split at absolute timeline time.', (p, a) => {
     const c = findClip(p, a.clipId)
     const offset = a.time - c.start
@@ -265,17 +258,28 @@ const tools = {
       c.sourceIn = a.sourceIn ?? c.sourceIn
     },
   ),
-  move_clip: command({ clipId, start: time }, 'Move to an unoccupied start time.', (p, a) => {
-    findClip(p, a.clipId).start = a.start
-  }),
+  move_clip: command(
+    { clipId, start: time, trackId: placement.trackId },
+    'Move to a free time, optionally on another track of the same type.',
+    (p, a) => {
+      const clip = findClip(p, a.clipId)
+      if (a.trackId) {
+        editableTrack(p.timeline, a.trackId, clip.track)
+        if (a.trackId === clip.track) delete clip.trackId
+        else clip.trackId = a.trackId
+      }
+      clip.start = a.start
+    },
+  ),
   reorder_clip: command(
     { clipId, targetId: clipId },
     'Move to the target clip’s position in track order. Keep each gap and the total running time.',
     (p, a) => {
       const clip = findClip(p, a.clipId)
       const target = findClip(p, a.targetId, clip.track)
+      if (trackIdOf(target) !== trackIdOf(clip)) throw new Error('Reorder clips on the same track')
       const track = p.timeline.clips
-        .filter((c) => c.track === clip.track)
+        .filter((c) => trackIdOf(c) === trackIdOf(clip))
         .sort((a, b) => a.start - b.start)
       const gaps = track.map((c, i) =>
         i ? c.start - track[i - 1].start - track[i - 1].duration : c.start,
@@ -360,6 +364,13 @@ const tools = {
     Object.assign(p.timeline, a)
   }),
   clear_timeline: command({}, 'Clear the edit and keep all imported media.', (p) => {
+    const locked = new Set(
+      tracksOf(p.timeline)
+        .filter((t) => t.locked)
+        .map((t) => t.id),
+    )
+    if (p.timeline.clips.some((c) => locked.has(trackIdOf(c))))
+      throw new Error('Unlock the tracks before clearing their clips')
     p.timeline.clips = []
   }),
 }
@@ -376,6 +387,16 @@ export function edit(project: Project, { tool, args }: Command): Timeline {
   if (!Object.hasOwn(tools, tool)) throw new Error(`Unknown edit tool: ${tool}`)
   const next = { ...project, timeline: structuredClone(project.timeline) }
   tools[tool as keyof typeof tools].run(next, args)
+  // Never leave the beat picker pinned to a row that just disappeared.
+  const pinned = next.timeline.beatTrackId
+  if (
+    pinned &&
+    pinned === project.timeline.beatTrackId &&
+    pinned !== 'audio' &&
+    pinned !== 'video' &&
+    !next.timeline.clips.some((c) => trackIdOf(c) === pinned)
+  )
+    delete next.timeline.beatTrackId
   const errors = validateTimeline(next)
   if (errors.length) throw new Error(errors.join('\n'))
   return next.timeline

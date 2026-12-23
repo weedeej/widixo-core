@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { directionSchema, type CreativeTemplate } from './direction'
 import type { LibraryItem, LibraryRequirement } from './extensions'
-import { clipMediaIds, type Project, type Clip, type Timeline } from './model'
+import { clipMediaIds, trackIdOf, tracksOf, type Project, type Clip, type Timeline } from './model'
 import { nearestBeat } from './edit/sync'
 import { sourceTime, epsilon } from './edit/timing'
 import { validateTimeline, speed, volume, time, duration, canvas, title } from './edit/validation'
@@ -209,12 +209,16 @@ export function scenes(timeline: Timeline) {
   // Title cards are the scenes of a graphics-only draft. Overlays in a
   // footage edit still belong to the underlying shots.
   const track = timeline.clips.some((c) => c.track === 'video') ? 'video' : 'title'
-  return timeline.clips.filter((c) => c.track === track).sort((a, b) => a.start - b.start)
+  const order = new Map(tracksOf(timeline).map((row, index) => [row.id, index]))
+  return timeline.clips
+    .filter((c) => c.track === track)
+    .sort((a, b) => a.start - b.start || order.get(trackIdOf(a))! - order.get(trackIdOf(b))!)
 }
 
 export function shotNotes(timeline: Timeline) {
   return scenes(timeline).map((c) => ({
     clipId: c.id,
+    trackId: trackIdOf(c),
     ...(c.track === 'title'
       ? { text: c.text, color: c.color, fontSize: c.fontSize, position: c.position }
       : { mediaId: c.mediaId, sourceIn: c.sourceIn, sourceOut: sourceTime(c, c.duration) }),
@@ -225,9 +229,17 @@ export function shotNotes(timeline: Timeline) {
 }
 
 export function assertUnlocked(before: Timeline, after: Timeline) {
+  const original = new Map(tracksOf(before).map((row) => [row.id, row]))
+  const updated = new Map(tracksOf(after).map((row) => [row.id, row]))
   for (const c of before.clips.filter((c) => c.decision?.locked)) {
     const next = after.clips.find((n) => n.id === c.id)
-    if (JSON.stringify(c) !== JSON.stringify(next))
+    const row = original.get(trackIdOf(c))
+    const replacement = updated.get(trackIdOf(c))
+    if (
+      JSON.stringify(c) !== JSON.stringify(next) ||
+      !!row?.hidden !== !!replacement?.hidden ||
+      !!row?.muted !== !!replacement?.muted
+    )
       throw new Error('This change would affect a locked scene. Ask the editor to unlock it first.')
   }
 }

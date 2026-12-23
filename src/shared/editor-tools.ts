@@ -8,8 +8,17 @@ import {
   requiredLibrariesSchema,
   type Direction,
 } from './direction'
-import { durationOf, type Command, type Media, type Timeline } from './model'
+import {
+  durationOf,
+  trackIdOf,
+  tracksOf,
+  type Clip,
+  type Command,
+  type Media,
+  type Timeline,
+} from './model'
 import { edit, editSchemas, editTools, evaluateSync, validateTimeline } from './edit'
+import { editableTrack } from './edit/operation'
 import { scoreSchema } from './synth/score'
 import { contextTools, type SourceContext } from './perception/context'
 import { graphicsTools, productionTools, type ProductionSession } from './production-session'
@@ -20,6 +29,17 @@ const id = z.string().min(1)
 const name = z.string().trim().min(1).max(80)
 const source = { mediaId: id }
 const trackEdits = new Set(['clear_track', 'shift_track', 'close_track_gaps', 'set_track_volume'])
+export const trackInstructions = `Tracks are listed top to bottom. Use get_timeline to resolve trackId from the current cut or draft. Several tracks can share a type. Use the exact ID for insertions, moves and whole-track edits. Clips may overlap across tracks. Ripple only affects the target track. The top visible video plays under all visible titles. Sound mixes from every unmuted video and audio track, even when its picture is hidden or covered. Respect locks. Use newTrack on an insertion for a separate layer. Empty extra tracks stay available by ID and appear in the editor once populated. Use set_beat_track to choose the beat reference.`
+
+function describeClip(clip: Clip) {
+  return { ...clip, trackId: trackIdOf(clip) }
+}
+
+// Resolve implicit legacy IDs for the assistant without migrating saved edits or undo history.
+export function timelineForAssistant(timeline: Timeline) {
+  return { ...timeline, tracks: tracksOf(timeline), clips: timeline.clips.map(describeClip) }
+}
+
 export function tool(description: string, shape: z.ZodRawShape = {}) {
   return { description, schema: z.strictObject(shape) }
 }
@@ -45,7 +65,9 @@ export const editorTools: ToolCatalog = {
   ),
   detect_beats: tool('Get detected beats in source seconds.', source),
   detect_downbeats: tool('Get estimated downbeats in source seconds.', source),
-  get_timeline: tool('Read all clips, canvas, duration and saved checkpoint IDs.'),
+  get_timeline: tool(
+    'Read tracks in top-to-bottom order, their IDs, names and settings, all clips with trackId, canvas, duration and saved checkpoint IDs.',
+  ),
   evaluate_sync: tool('Measure edit timing against the analyzed music track.'),
   validate_timeline: tool('Check layout, sources, times and effects.'),
   render_frame: tool('See the actual composite frame at timeline time.', {
@@ -201,19 +223,31 @@ export async function executeEditorTool(
       const remaining = new Set(t.clips.map((c) => c.id))
       const removed = [...previous.keys()].filter((id) => !remaining.has(id))
       return {
-        data: { revision: store.requireStory().revision, duration: durationOf(t), changed, removed },
+        data: {
+          revision: store.requireStory().revision,
+          duration: durationOf(t),
+          changed: changed.map(describeClip),
+          removed,
+          ...(JSON.stringify(t.tracks) !== JSON.stringify(project.timeline.tracks) && {
+            tracks: tracksOf(t),
+          }),
+          ...(t.beatTrackId !== project.timeline.beatTrackId && { beatTrackId: t.beatTrackId ?? null }),
+        },
       }
     }
-    return { data: { ...t, duration: durationOf(t) } }
+    return { data: { ...timelineForAssistant(t), duration: durationOf(t) } }
   }
   if (Object.hasOwn(editSchemas, key)) {
     const timeline = edit(project, command)
     reconcileCuts(project.timeline, timeline)
     if (!trackEdits.has(key)) return commit(timeline)
     // Keep a whole-track edit to one history entry and one small tool result.
-    const remaining = new Map(timeline.clips.filter((c) => c.track === a.track).map((c) => [c.id, c]))
+    const trackId = a.trackId ?? a.track
+    const remaining = new Map(
+      timeline.clips.filter((c) => trackIdOf(c) === trackId).map((c) => [c.id, c]),
+    )
     const affected = project.timeline.clips.filter((c) => {
-      if (c.track !== a.track) return false
+      if (trackIdOf(c) !== trackId) return false
       const next = remaining.get(c.id)
       return !next || next.start !== c.start || next.volume !== c.volume
     }).length
@@ -310,6 +344,7 @@ export async function executeEditorTool(
       const t = structuredClone(project.timeline)
       const c = t.clips.find((c) => c.id === a.clipId && c.track === 'video')
       if (!c) throw new Error('Choose an existing video shot.')
+      editableTrack(t, trackIdOf(c))
       c.decision = { role: a.role, reason: a.reason }
       production.commit(t)
       return { data: c.decision }
@@ -325,7 +360,7 @@ export async function executeEditorTool(
     case 'get_timeline':
       return {
         data: {
-          ...project.timeline,
+          ...timelineForAssistant(project.timeline),
           duration: durationOf(project.timeline),
           checkpoints: production.selection || production.active ? [] : store.snapshot.checkpoints,
         },
@@ -337,12 +372,12 @@ export async function executeEditorTool(
     case 'undo':
     case 'redo':
       store.history(key)
-      return { data: store.project.timeline }
+      return { data: timelineForAssistant(store.project.timeline) }
     case 'checkpoint':
       return { data: { id: store.checkpoint(a.name) } }
     case 'restore_checkpoint':
       store.restore(a.id)
-      return { data: store.project.timeline }
+      return { data: timelineForAssistant(store.project.timeline) }
     case 'search_templates':
     case 'list_templates':
       return {

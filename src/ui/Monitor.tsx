@@ -15,7 +15,8 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { asset } from '../shared/bridge'
-import { clipMediaIds, durationOf } from '../shared/model'
+import { activeVideoAt, clipMediaIds, durationOf } from '../shared/model'
+import { visualSegments } from '../shared/edit'
 import { format, IconButton, invoke, mobile, stamp, useEditor } from './editor'
 import { cloud } from './cloud-mode'
 import { covers, previewBuffer, type Preview } from './preview-buffer'
@@ -38,7 +39,7 @@ export function Monitor() {
     run,
   } = useEditor()
   const { timeline, media } = project
-  const { width, height, fps, clips } = timeline
+  const { width, height, fps } = timeline
   const total = durationOf(timeline)
   const video = useRef<HTMLVideoElement>(null)
   const stage = useRef<HTMLElement>(null)
@@ -66,7 +67,7 @@ export function Monitor() {
   const error =
     playerError || (!proxy && failed?.key === key && failed.time === request ? failed.reason : '')
   const frame = 1 / fps
-  const clip = clips.find((c) => c.track === 'video' && c.start <= time && c.start + c.duration > time)
+  const clip = activeVideoAt(timeline, time)
   const poster = media.find((m) => m.id === clip?.mediaId)?.poster
   function fullscreen() {
     if (mobile) expand(!expanded)
@@ -177,9 +178,10 @@ export function Monitor() {
       v.pause()
     }
   }, [playing, proxy])
-  const cuts = [
-    ...new Set([0, ...clips.filter((c) => c.track === 'video').map((c) => c.start), total]),
-  ].sort((a, b) => a - b)
+  const cuts = useMemo(
+    () => [...new Set([0, ...visualSegments(timeline, 0, total).map((span) => span.start), total])],
+    [timeline, total],
+  )
   return (
     <section id="monitor" className={expanded ? 'monitor phone-expanded' : 'monitor'} ref={stage}>
       <div className="monitor-top">

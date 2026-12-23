@@ -524,7 +524,7 @@ export function Storyboard() {
               ? ' · ' + review.findings.length + (review.findings.length === 1 ? ' note' : ' notes')
               : ''}
           </summary>
-          <p>Both tracks match the expected duration.</p>
+          <p>Picture and sound match the expected duration.</p>
           {review.findings.map((f, i) => (
             <p key={i}>{f}</p>
           ))}

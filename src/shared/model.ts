@@ -68,9 +68,20 @@ export interface Scene {
 }
 
 export type Track = 'video' | 'audio' | 'title'
+export interface TimelineTrack {
+  id: string
+  type: Track
+  name: string
+  muted?: boolean
+  hidden?: boolean
+  locked?: boolean
+}
+
 export interface Clip {
   id: string
   track: Track
+  /** An omitted ID refers to the original track of this type. */
+  trackId?: string
   mediaId?: string
   start: number
   duration: number
@@ -95,6 +106,9 @@ export interface Timeline {
   width: number
   height: number
   fps: number
+  /** Top to bottom. Original timelines have implicit title, video and audio rows. */
+  tracks?: TimelineTrack[]
+  beatTrackId?: string
   clips: Clip[]
   renderer?: 'quick' | 'production'
   direction?: import('./direction').Direction
@@ -109,6 +123,40 @@ export interface Project {
 
 export function durationOf(timeline: Timeline) {
   return timeline.clips.reduce((end, clip) => Math.max(end, clip.start + clip.duration), 0)
+}
+
+export const trackNames = { title: 'Titles', video: 'Video', audio: 'Audio' }
+
+export function tracksOf(timeline: Timeline): TimelineTrack[] {
+  return (
+    timeline.tracks ??
+    (['title', 'video', 'audio'] as const).map((type) => ({
+      id: type,
+      type,
+      name: trackNames[type],
+    }))
+  )
+}
+
+export function trackIdOf(clip: Clip): string {
+  return clip.trackId ?? clip.track
+}
+
+/** Preserve empty tracks for undo, placement and saved settings, but only show the originals. */
+export function visibleTracks(timeline: Timeline): TimelineTrack[] {
+  const used = new Set(timeline.clips.map(trackIdOf))
+  return tracksOf(timeline).filter((t) => t.id === t.type || used.has(t.id))
+}
+
+export function activeVideoAt(timeline: Timeline, time: number): Clip | undefined {
+  const active = new Map<string, Clip>()
+  for (const c of timeline.clips) {
+    if (c.track === 'video' && c.start <= time && time < c.start + c.duration)
+      active.set(trackIdOf(c), c)
+  }
+  for (const t of tracksOf(timeline)) {
+    if (!t.hidden && active.has(t.id)) return active.get(t.id)
+  }
 }
 
 /** Include silent overlays when protecting, relinking or caching source files. */

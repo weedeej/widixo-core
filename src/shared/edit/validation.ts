@@ -1,11 +1,20 @@
 import { z } from 'zod'
 import { directionSchema, requiredLibrariesSchema } from '../direction'
-import type { Clip, Project, Timeline, Track } from '../model'
+import { trackIdOf, tracksOf, type Clip, type Project, type Timeline } from '../model'
 import { epsilon, sourceTime } from './timing'
 
 export const speed = z.number().min(0.25).max(4)
 export const volume = z.number().min(0).max(4)
 export const track = z.enum(['video', 'title', 'audio'])
+export const trackId = z.string().trim().min(1)
+export const timelineTrack = z.strictObject({
+  id: trackId,
+  type: track,
+  name: z.string().trim().min(1),
+  muted: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  locked: z.boolean().optional(),
+})
 export const time = z.number().nonnegative()
 export const duration = z.number().positive()
 export const effect = z.enum(['mono', 'blur', 'sharpen', 'vignette'])
@@ -73,6 +82,7 @@ export const canvas = z.strictObject({
 const clip = z.strictObject({
   id: z.string().min(1),
   track,
+  trackId: trackId.optional(),
   mediaId: z.string().min(1).optional(),
   start: time,
   duration,
@@ -91,6 +101,8 @@ const clip = z.strictObject({
 })
 
 export const timelineSchema = canvas.extend({
+  tracks: z.array(timelineTrack).optional(),
+  beatTrackId: trackId.optional(),
   clips: z.array(clip),
   renderer: z.enum(['quick', 'production']).optional(),
   direction: directionSchema.optional(),
@@ -154,15 +166,38 @@ function layoutErrors(timeline: Timeline): string[] {
   const parsed = timelineSchema.safeParse(timeline)
   if (!parsed.success) return parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)
   const errors = []
+  const rows = tracksOf(timeline)
+  const byId = new Map(rows.map((t) => [t.id, t]))
+  if (byId.size !== rows.length) errors.push('Duplicate track ID')
+  const order = ['title', 'video', 'audio']
+  for (const type of order) {
+    if (byId.get(type)?.type !== type) errors.push(`Missing original ${type} track`)
+  }
+  for (const [i, t] of rows.entries()) {
+    if (i && order.indexOf(t.type) < order.indexOf(rows[i - 1].type))
+      errors.push('Keep title tracks above video and audio tracks below video')
+    if (t.type === 'audio' && t.hidden) errors.push('Mute audio tracks to disable sound')
+    if (t.type === 'title' && t.muted) errors.push('Hide titles to disable text')
+  }
+  if (timeline.beatTrackId) {
+    const beatTrack = byId.get(timeline.beatTrackId)
+    if (!beatTrack || beatTrack.type === 'title') errors.push('Choose a video or audio beat track')
+    else if (
+      beatTrack.id !== beatTrack.type &&
+      !timeline.clips.some((c) => trackIdOf(c) === beatTrack.id)
+    )
+      errors.push('Choose a visible beat track')
+  }
   const seen = new Set<string>()
-  const end = new Map<Track, number>()
+  const end = new Map<string, number>()
   for (const c of [...timeline.clips].sort((a, b) => a.start - b.start)) {
+    const id = trackIdOf(c)
+    if (byId.get(id)?.type !== c.track) errors.push(`${c.id}: choose a matching ${c.track} track`)
     if (seen.has(c.id)) errors.push(`Duplicate clip ID ${c.id}`)
     seen.add(c.id)
     if (c.duration * timeline.fps < 1 - epsilon) errors.push(`${c.id} is shorter than one frame`)
-    if (c.start < (end.get(c.track) ?? 0) - epsilon)
-      errors.push(`${c.id} overlaps another ${c.track} clip`)
-    end.set(c.track, c.start + c.duration)
+    if (c.start < (end.get(id) ?? 0) - epsilon) errors.push(`${c.id} overlaps another ${c.track} clip`)
+    end.set(id, c.start + c.duration)
     errors.push(...checkAutomation(c).map((message) => `${c.id}: ${message}`))
     errors.push(...checkScene(c).map((message) => `${c.id}: ${message}`))
   }

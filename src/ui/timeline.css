@@ -113,53 +113,87 @@
   background: var(--raised);
 }
 .track-area {
+  --ruler-row: 30px;
+  --title-row: minmax(28px, 0.7fr);
+  --video-row: minmax(45px, 1.3fr);
+  --keys-row: 32px;
+  --audio-row: minmax(36px, 1fr);
   flex: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: 125px max-content;
   min-height: 0;
-  padding-bottom: 6px;
-}
-.track-scroll {
-  overflow-x: scroll;
-  overflow-y: hidden;
+  overflow: auto;
   min-width: 0;
-  flex: 1;
   position: relative;
+  isolation: isolate;
   background: #131418;
 }
 .lanes {
   display: grid;
-  height: 100%;
-  grid-template-rows: 30px minmax(28px, 0.7fr) minmax(45px, 1.3fr) 32px minmax(36px, 1fr);
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
 }
 .track-labels {
-  width: 110px;
+  position: sticky;
+  left: 0;
+  z-index: 8;
+  background: var(--panel);
   border-right: 1px solid var(--line);
   color: #b9bbc8;
   font-size: 11.5px;
-  padding-bottom: 6px;
 }
 .track-labels > * {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   border-bottom: 1px solid #28292f;
-  padding: 0 9px 0 12px;
+  padding: 0 8px;
 }
-.track-labels button {
+.track-labels > button {
   justify-content: flex-start;
   border-radius: 0;
+}
+.track-labels > button.track-over {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.track-labels > button > *,
+.track-labels > div > span {
+  pointer-events: none;
+}
+.track-labels > * > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: left;
+}
+.track-labels .track-flags {
+  display: flex;
+  gap: 2px;
+  color: var(--pale);
+}
+.track-labels > :has(.track-flags svg:nth-child(3)) > svg:first-child {
+  display: none;
 }
 .track-labels button:hover {
   color: var(--text);
   background: var(--raised);
 }
-.track-labels button svg:last-child {
-  margin-left: auto;
+.track-labels button .lucide-ellipsis {
   color: var(--muted);
 }
-.track-labels div:first-child {
+.track-labels .track-corner {
+  position: sticky;
+  top: 0;
+  background: inherit;
+  z-index: 1;
   font-size: 11px;
   color: var(--quiet);
+}
+.track-corner .icon {
+  height: 100%;
+  margin-right: -6px;
 }
 .track-labels .lucide-type {
   color: #c5adff;
@@ -180,7 +214,10 @@
   cursor: default;
 }
 .ruler {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background-color: inherit;
   cursor: ew-resize;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -237,6 +274,16 @@
 }
 .block:hover {
   filter: brightness(1.15);
+}
+.lane.locked .block {
+  cursor: default;
+}
+.lane.dim .block {
+  opacity: 0.55;
+}
+.lane .block.invalid-drop {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 .lane.title .block {
   background: #443465;
@@ -321,7 +368,6 @@
   background: #232329;
 }
 .lane.keyframes {
-  grid-row: 4;
   margin: 0;
   background: #201f20;
 }
@@ -412,7 +458,7 @@
   bottom: 0;
   width: 1.5px;
   background: #ff838b;
-  z-index: 4;
+  z-index: 7;
   pointer-events: none;
 }
 .playhead i {
@@ -429,8 +475,8 @@
   .tools {
     height: 39px;
   }
-  .track-labels {
-    width: 100px;
+  .track-area {
+    grid-template-columns: 114px max-content;
   }
   .track-labels > * {
     padding-inline: 8px;

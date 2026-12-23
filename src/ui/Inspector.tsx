@@ -21,8 +21,9 @@ import {
   X,
 } from 'lucide-react'
 import { asset } from '../shared/bridge'
-import { beatTimes, localTimeAt, segments, sourceTime, zoomAt } from '../shared/edit'
-import type { Clip, Project } from '../shared/model'
+import { beatTimes, beatTrackOf, localTimeAt, segments, sourceTime, zoomAt } from '../shared/edit'
+import { trackIdOf, tracksOf, type Clip, type Project } from '../shared/model'
+import { TrackPlacement } from './TrackPlacement'
 import { mobile, useEditor } from './editor'
 import './inspector.css'
 
@@ -233,10 +234,18 @@ function Sync({
   const source = useMemo(() => {
     if (clip.track === 'audio') return project.media.find((m) => m.id === clip.mediaId)
     const sources = new Map(project.media.map((m) => [m.id, m]))
-    const audible = project.timeline.clips.filter(
-      (c) => c.volume && c.mediaId && sources.get(c.mediaId)?.hasAudio,
+    const rows = tracksOf(project.timeline)
+    const track = beatTrackOf(project)
+    const audibleIds = new Set(
+      rows.filter((t) => !t.muted && (!track || track.id === t.id)).map((t) => t.id),
     )
-    const bed = audible.find((c) => c.track === 'audio') ?? audible[0]
+    const audible = project.timeline.clips.filter(
+      (c) => audibleIds.has(trackIdOf(c)) && c.volume && c.mediaId && sources.get(c.mediaId)?.hasAudio,
+    )
+    const bed =
+      audible.find((c) => sources.get(c.mediaId!)?.music) ??
+      audible.find((c) => c.track === 'audio') ??
+      audible[0]
     return bed?.mediaId ? sources.get(bed.mediaId) : undefined
   }, [project, clip])
   if (!source) return null
@@ -296,7 +305,7 @@ function Sync({
 
 export function Inspector({ project, clip, time, run, seek }: InspectorProps) {
   const [ripple, setRipple] = useState(true)
-  const { select } = useEditor()
+  const { select, open } = useEditor()
   const previousVolume = useRef(1)
   const source = project.media.find((m) => m.id === clip.mediaId)
   const isTitle = clip.track === 'title'
@@ -304,6 +313,7 @@ export function Inspector({ project, clip, time, run, seek }: InspectorProps) {
   const timed = !!source && source.kind !== 'image'
   const frame = 1 / project.timeline.fps
   const change: Change = (tool, args) => run(tool, { clipId: clip.id, ...args })
+  const track = tracksOf(project.timeline).find((t) => t.id === trackIdOf(clip))
   return (
     <div className="ci-panel">
       <div className="ci-summary">
@@ -331,107 +341,128 @@ export function Inspector({ project, clip, time, run, seek }: InspectorProps) {
           </button>
         )}
       </div>
-      {isTitle && <Title {...{ clip, change }} />}
-      {video && <SceneControls {...{ project, clip, change, seek }} />}
-      <Group
-        label="Timing"
-        icon={<Clock3 />}
-        action={
-          <label title="Shift later clips on this track when changing speed or duration">
-            <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />{' '}
-            Ripple
-          </label>
-        }
-      >
-        <div className="ci-timing">
-          <label>
-            Start
-            <NumberBox
-              label="Start"
-              min={0}
-              value={clip.start}
-              set={(start) => change('move_clip', { start })}
-            />
-          </label>
-          <label>
-            Duration
-            <NumberBox
-              label="Duration"
-              min={frame}
-              value={clip.duration}
-              set={(duration) => change('trim_clip', { duration, ripple })}
-            />
-          </label>
-          {timed && (
-            <label>
-              Source in
-              <NumberBox
-                label="Source in"
-                min={0}
-                max={Math.max(0, source.duration - (sourceTime(clip, frame) - clip.sourceIn))}
-                value={clip.sourceIn}
-                set={(sourceIn) => {
-                  const available = localTimeAt({ ...clip, sourceIn }, source.duration)
-                  change('trim_clip', { sourceIn, duration: Math.min(clip.duration, available), ripple })
-                }}
-              />
-            </label>
-          )}
-        </div>
-        <div className="ci-transition">
-          <select
-            aria-label="Transition"
-            value={clip.transition?.type ?? 'none'}
-            onChange={(e) => change('add_transition', { type: e.target.value })}
+      {track?.locked ? (
+        <button className="ci-action" onClick={() => open({ track: track.id })}>
+          {track.name} · Locked
+        </button>
+      ) : (
+        <>
+          {isTitle && <Title {...{ clip, change }} />}
+          {video && <SceneControls {...{ project, clip, change, seek }} />}
+          <Group
+            label="Timing"
+            icon={<Clock3 />}
+            action={
+              <label title="Shift later clips on this track when changing speed or duration">
+                <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />{' '}
+                Ripple
+              </label>
+            }
           >
-            <option value="none">No fade</option>
-            <option value="fade">{video ? 'Fade from black' : 'Fade in'}</option>
-            {(video || clip.transition?.type === 'white') && (
-              <option value="white">Fade from white</option>
-            )}
-          </select>
-          {clip.transition && (
-            <NumberBox
-              label="Fade duration"
-              min={Math.min(frame, clip.duration)}
-              max={clip.duration}
-              value={clip.transition.duration}
-              set={(duration) => change('add_transition', { type: clip.transition!.type, duration })}
-            />
-          )}
-        </div>
-      </Group>
-      {timed && <Automation {...{ clip, time, seek, change, ripple }} zoom={false} />}
-      {source?.hasAudio && (
-        <Group
-          icon={<AudioLines />}
-          label="Audio"
-          action={
-            <button
-              title={clip.volume ? 'Mute' : 'Unmute'}
-              aria-label={clip.volume ? 'Mute' : 'Unmute'}
-              onClick={() => {
-                if (clip.volume) previousVolume.current = clip.volume
-                change('set_volume', { volume: clip.volume ? 0 : previousVolume.current })
+            <TrackPlacement
+              move
+              type={clip.track}
+              value={trackIdOf(clip)}
+              onChange={(trackId) => {
+                if (trackId) void change('move_clip', { start: clip.start, trackId })
+                else void change('add_track', { type: clip.track })
               }}
+            />
+            <div className="ci-timing">
+              <label>
+                Start
+                <NumberBox
+                  label="Start"
+                  min={0}
+                  value={clip.start}
+                  set={(start) => change('move_clip', { start })}
+                />
+              </label>
+              <label>
+                Duration
+                <NumberBox
+                  label="Duration"
+                  min={frame}
+                  value={clip.duration}
+                  set={(duration) => change('trim_clip', { duration, ripple })}
+                />
+              </label>
+              {timed && (
+                <label>
+                  Source in
+                  <NumberBox
+                    label="Source in"
+                    min={0}
+                    max={Math.max(0, source.duration - (sourceTime(clip, frame) - clip.sourceIn))}
+                    value={clip.sourceIn}
+                    set={(sourceIn) => {
+                      const available = localTimeAt({ ...clip, sourceIn }, source.duration)
+                      change('trim_clip', {
+                        sourceIn,
+                        duration: Math.min(clip.duration, available),
+                        ripple,
+                      })
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+            <div className="ci-transition">
+              <select
+                aria-label="Transition"
+                value={clip.transition?.type ?? 'none'}
+                onChange={(e) => change('add_transition', { type: e.target.value })}
+              >
+                <option value="none">No fade</option>
+                <option value="fade">{video ? 'Fade from black' : 'Fade in'}</option>
+                {(video || clip.transition?.type === 'white') && (
+                  <option value="white">Fade from white</option>
+                )}
+              </select>
+              {clip.transition && (
+                <NumberBox
+                  label="Fade duration"
+                  min={Math.min(frame, clip.duration)}
+                  max={clip.duration}
+                  value={clip.transition.duration}
+                  set={(duration) => change('add_transition', { type: clip.transition!.type, duration })}
+                />
+              )}
+            </div>
+          </Group>
+          {timed && <Automation {...{ clip, time, seek, change, ripple }} zoom={false} />}
+          {source?.hasAudio && (
+            <Group
+              icon={<AudioLines />}
+              label="Audio"
+              action={
+                <button
+                  title={clip.volume ? 'Mute' : 'Unmute'}
+                  aria-label={clip.volume ? 'Mute' : 'Unmute'}
+                  onClick={() => {
+                    if (clip.volume) previousVolume.current = clip.volume
+                    change('set_volume', { volume: clip.volume ? 0 : previousVolume.current })
+                  }}
+                >
+                  {clip.volume ? <Volume2 /> : <VolumeX />}
+                </button>
+              }
             >
-              {clip.volume ? <Volume2 /> : <VolumeX />}
-            </button>
-          }
-        >
-          <Slider
-            label="Volume"
-            value={clip.volume * 100}
-            min={0}
-            max={400}
-            set={(v) => change('set_volume', { volume: v / 100 })}
-          />
-          <Envelope {...{ clip, time, change, seek }} />
-        </Group>
+              <Slider
+                label="Volume"
+                value={clip.volume * 100}
+                min={0}
+                max={400}
+                set={(v) => change('set_volume', { volume: v / 100 })}
+              />
+              <Envelope {...{ clip, time, change, seek }} />
+            </Group>
+          )}
+          {video && <Grade {...{ clip, change }} />}
+          {video && <Automation {...{ clip, time, seek, change, ripple }} zoom />}
+          <Sync {...{ project, clip, run, change }} />
+        </>
       )}
-      {video && <Grade {...{ clip, change }} />}
-      {video && <Automation {...{ clip, time, seek, change, ripple }} zoom />}
-      <Sync {...{ project, clip, run, change }} />
     </div>
   )
 }

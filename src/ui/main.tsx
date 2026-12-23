@@ -23,7 +23,15 @@ import {
   X,
 } from 'lucide-react'
 import type { Progress, Provider, Workspace } from '../shared/bridge'
-import { clipMediaIds, durationOf, type Clip, type Timeline } from '../shared/model'
+import {
+  activeVideoAt,
+  clipMediaIds,
+  durationOf,
+  trackIdOf,
+  tracksOf,
+  type Clip,
+  type Timeline,
+} from '../shared/model'
 import { EditorContext, IconButton, invoke, mobile, type Dialog, type Panel, useEditor } from './editor'
 import { Library } from './Library'
 import { Monitor } from './Monitor'
@@ -420,14 +428,17 @@ function App() {
       else if (cmd && key === 'n') open('new')
       else if (cmd && key === 'e') open('export')
       else if (key === 'delete' || key === 'backspace') {
-        if (clip) void run('remove_clip', { clipId: clip.id, ripple: e.shiftKey })
+        if (clip && !tracksOf(previewProject.timeline).some((t) => t.id === trackIdOf(clip) && t.locked))
+          void run('remove_clip', { clipId: clip.id, ripple: e.shiftKey })
       } else if ((key === 's' && !cmd) || (key === 'b' && cmd)) {
-        const target =
-          clip ??
-          previewProject.timeline.clips.find(
-            (c) => c.track === 'video' && c.start < time && time < c.start + c.duration,
-          )
-        if (target) void run('split_clip', { clipId: target.id, time })
+        const target = clip ?? activeVideoAt(previewProject.timeline, time)
+        if (
+          target &&
+          target.start < time &&
+          time < target.start + target.duration &&
+          !tracksOf(previewProject.timeline).some((t) => t.id === trackIdOf(target) && t.locked)
+        )
+          void run('split_clip', { clipId: target.id, time })
       } else if (!mobile && key === '?') open('help')
       else return
       e.preventDefault()

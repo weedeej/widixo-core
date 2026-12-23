@@ -48,7 +48,7 @@ interface Library {
 }
 interface Session {
   story?: StoryDraft
-  version: 1
+  version: 1 | 2
   project: Project
   undo: Timeline[]
   redo: Timeline[]
@@ -56,6 +56,26 @@ interface Session {
   messages: ProjectMessage[]
   memory?: ConversationMemory
   usage: Usage
+}
+
+function usesTrackMetadata(timeline: Timeline) {
+  return (
+    timeline.tracks !== undefined ||
+    timeline.beatTrackId !== undefined ||
+    timeline.clips.some((clip) => clip.trackId !== undefined)
+  )
+}
+
+// Earlier editors reject v2 before they can flatten an edit, including a
+// multitrack timeline reachable only through history or a saved checkpoint.
+function sessionVersion(session: Session) {
+  return usesTrackMetadata(session.project.timeline) ||
+    (session.story && usesTrackMetadata(session.story.timeline)) ||
+    session.undo.some(usesTrackMetadata) ||
+    session.redo.some(usesTrackMetadata) ||
+    session.checkpoints.some(({ timeline }) => usesTrackMetadata(timeline))
+    ? 2
+    : 1
 }
 
 export interface StorageAdapter {
@@ -142,7 +162,8 @@ export class Store {
   private load(id: string, library = this.library) {
     if (!library.projects.some((p) => p.id === id)) throw new Error('Project not found')
     const session = this.storage.read<Session>(this.file(id))
-    if (session.version !== 1 || session.project.id !== id) throw new Error('Incompatible project')
+    if ((session.version !== 1 && session.version !== 2) || session.project.id !== id)
+      throw new Error('Incompatible project')
     return session
   }
   fileExists(path: string) {
@@ -190,6 +211,7 @@ export class Store {
       target !== 'empty' &&
       cut &&
       (cut.clips !== before?.clips ||
+        cut.tracks !== before.tracks ||
         cut.width !== before.width ||
         cut.height !== before.height ||
         cut.fps !== before.fps ||
@@ -280,6 +302,8 @@ export class Store {
   }
   private save(patch: Partial<Session>) {
     const next = { ...this.session, ...patch }
+    if (patch.project || 'story' in patch || patch.undo || patch.redo || patch.checkpoints)
+      next.version = sessionVersion(next)
     this.storage.write(this.file(next.project.id), next)
     this.session = next
     this.onChange(this.snapshot)

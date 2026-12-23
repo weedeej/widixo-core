@@ -1,6 +1,6 @@
 import type { Message } from '../shared/bridge'
 import { httpMessages } from '../shared/http-request'
-import type { Project } from '../shared/model'
+import { tracksOf, type Project } from '../shared/model'
 import { chatError, chatText } from './chatText'
 
 export type Activity = { tool: string; calls: Message[] }
@@ -167,7 +167,11 @@ export function describeCall(message: Message, project: Project) {
   const clip = project.timeline.clips.find((c) => c.id === a.clipId)
   const source = project.media.find((m) => m.id === (a.mediaId ?? clip?.mediaId))
   const name = words(before.name) || words(clip?.text) || words(source?.name)
-  const track = a.track ? title(words(a.track)) + ' track' : ''
+  const track = a.trackId
+    ? words(tracksOf(project.timeline).find((row) => row.id === a.trackId)?.name)
+    : a.track
+      ? title(words(a.track)) + ' track'
+      : ''
   const size = numeric(r.width) && numeric(r.height) ? r.width + ' × ' + r.height : ''
   const timeline = join(count(r.clips, 'clip'), seconds(r.duration))
   const tempo = numeric(r.bpm) ? round(r.bpm) + ' BPM' : ''
@@ -272,6 +276,14 @@ export function describeCall(message: Message, project: Project) {
       return count(r.items, 'item')
     case 'clear track':
       return join(track, numeric(r.affected) ? amount(r.affected, 'clip') + ' removed' : '')
+    case 'add track':
+      return words(a.name) || title(words(a.type)) + ' track'
+    case 'update track':
+      return words(a.name) || track
+    case 'set beat track':
+      return a.trackId ? track : 'Automatic'
+    case 'reorder track':
+      return track
     case 'shift track':
       return join(
         track,
@@ -302,7 +314,7 @@ export function describeCall(message: Message, project: Project) {
         seconds(a.duration),
       )
     case 'move clip':
-      return join(name, at(a.start))
+      return join(name, track, at(a.start))
     case 'reorder clip':
       return join(name, timeline)
     case 'remove clip':
