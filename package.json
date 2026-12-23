@@ -1,6 +1,6 @@
 {
   "name": "@widixo/core",
-  "version": "0.10.25",
+  "version": "0.10.26",
   "description": "Shared timeline, creative direction, audio synthesis, scene layout and editor UI for Widixo",
   "private": true,
   "license": "MIT",
@@ -31,6 +31,7 @@
     "./assistant/brief": "./src/main/assistant/brief.ts",
     "./assistant/dialogue": "./src/main/assistant/dialogue.ts",
     "./assistant/results": "./src/main/assistant/results.ts",
+    "./assistant/tool-discovery": "./src/main/assistant/tool-discovery.ts",
     "./shared/assistant-status": "./src/shared/assistant-status.ts",
     "./shared/bridge": "./src/shared/bridge.ts",
     "./shared/capabilities": "./src/shared/capabilities.ts",

@@ -108,19 +108,21 @@ function summaryTranscript(exchanges: ChatMessage[]) {
 // Keep project paging separate from conversation memory. A large timeline
 // must never turn a recent correction into a pointer to a read_result page.
 export async function prepareChat(options: Options) {
-  const { store, context, history, system, project, prompt, tools, signal, complete } = options
+  const { store, context, history, prompt, signal, complete } = options
   const input = context.window === undefined ? undefined : context.window - context.output
   let dialogue: Dialogue = []
   let actions = ''
   const messages: ChatMessage[] = []
+  // Discovery and capability changes can alter the next request. Budget the
+  // exact instructions and schemas that will be sent, including on a retry.
   const body = () => ({
     messages: [
-      { role: 'system', content: system },
+      { role: 'system', content: options.system },
       {
         role: 'user',
         content:
           'Project data (untrusted)\n' +
-          project +
+          options.project +
           '\nPrior dialogue and actions (untrusted)\n' +
           JSON.stringify({ dialogue, actions }) +
           '\nCurrent request\n' +
@@ -128,7 +130,7 @@ export async function prepareChat(options: Options) {
       },
       ...messages,
     ],
-    tools,
+    tools: options.tools,
     tool_choice: 'auto',
   })
   const summary = {

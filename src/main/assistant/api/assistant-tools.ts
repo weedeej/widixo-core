@@ -5,6 +5,7 @@ import { toolDefinitions, type ToolCatalog } from '../../../shared/editor-tools'
 import { desktopHttpRequestTool } from '../../../shared/http-request'
 import { dynamicTools } from './catalog'
 import { readResultTool } from '../results'
+import { findTools, findToolsTool, suggestTools, toolIndex } from '../tool-discovery'
 
 // Expose the timeline language and a closed list of media operations.
 // Each host must explicitly enable support for reviewed HTTP requests.
@@ -165,6 +166,86 @@ export function availableTools(
       parameters: extract && name === 'set_direction' ? z.toJSONSchema(directionSchema) : inputSchema,
     },
   }))
+}
+
+const lookup = {
+  type: findToolsTool.type,
+  function: {
+    name: findToolsTool.name,
+    description: findToolsTool.description,
+    parameters: findToolsTool.inputSchema,
+  },
+}
+const search = z.strictObject({ query: z.string().trim().min(1) })
+
+// The host chooses the allowed actions. Discovery only changes which of
+// their schemas travel to the provider, and only for the current turn.
+export class TurnTools {
+  private catalog: ReturnType<typeof availableTools> = []
+  private loaded = new Set<string>()
+
+  constructor(
+    private readonly definitions: () => ReturnType<typeof availableTools>,
+    private readonly extract: boolean,
+  ) {
+    this.refresh()
+  }
+
+  refresh() {
+    this.catalog = this.definitions()
+    // Extraction is already a dedicated, read-only set of tools.
+    this.loaded = new Set(
+      this.catalog
+        .map((item) => item.function.name)
+        .filter((name) => this.extract || this.loaded.has(name)),
+    )
+  }
+
+  get enabled() {
+    return this.catalog.length > 0
+  }
+
+  get editing() {
+    return this.loaded.size > 0
+  }
+
+  has(name: string) {
+    return this.loaded.has(name)
+  }
+
+  get offered() {
+    const tools = this.catalog.filter((item) => this.has(item.function.name))
+    return this.enabled && !this.extract ? [lookup, ...tools] : tools
+  }
+
+  load(name: string) {
+    if (this.has(name)) return true
+    if (!this.catalog.some((item) => item.function.name === name)) return false
+    this.loaded.add(name)
+    return true
+  }
+
+  private get items() {
+    return this.catalog.map((item) => item.function)
+  }
+
+  suggest(prompt: string, references?: { kind: string }[]) {
+    if (!this.enabled || this.extract) return
+    for (const { name } of suggestTools(this.items, prompt)) this.loaded.add(name)
+    if (references?.some((ref) => ref.kind === 'library')) {
+      this.load('render_composition')
+      this.load('inspect_template')
+      this.load('update_template')
+    }
+  }
+
+  discover(input: unknown) {
+    const { query } = search.parse(input)
+    const items = this.items
+    const loaded = findTools(items, query).map((item) => item.name)
+    for (const name of loaded) this.loaded.add(name)
+    return loaded.length ? { loaded } : { available: toolIndex(items) }
+  }
 }
 
 export function toolError(error: unknown) {

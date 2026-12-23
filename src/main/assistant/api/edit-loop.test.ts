@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Progress } from '../../../shared/bridge'
+import { detectCapabilities } from '../../../shared/capabilities'
 import { candid } from '../../../shared/direction'
 import { executeEditorTool, templateTools } from '../../../shared/editor-tools'
 import { durationOf } from '../../../shared/model'
@@ -82,6 +83,144 @@ function fixture(
   }
   return { options, progress, store, guidance }
 }
+
+function offered(tools: unknown) {
+  return (tools as { function: { name: string } }[]).map((item) => item.function.name)
+}
+
+test('a greeting can be answered immediately without editing schemas or a library inventory', async (t) => {
+  const { options, store } = fixture(t.signal, () => done)
+  const requests: Record<string, unknown>[] = []
+  await assistApi({
+    ...options,
+    args: { prompt: 'hello' },
+    compositionTools: templateTools,
+    libraries: [{ name: '@local/icons', version: '1.2.3', enabled: true }],
+    httpRequests: true,
+    async complete(body) {
+      requests.push(body)
+      return { choices: [{ message: { content: 'Hi!' } }] }
+    },
+  })
+  assert.equal(requests.length, 1)
+  assert.deepEqual(offered(requests[0].tools), ['find_tools'])
+  assert.doesNotMatch(JSON.stringify(requests), /@local|draft_graphics|http_request|add_title/)
+  assert.equal(store.messages.at(-1)?.text, 'Hi!')
+})
+
+test('a provider can discover an action by name, use its native schema and start the next turn fresh', async (t) => {
+  const { options, store } = fixture(t.signal, () => done)
+  let round = 0
+  await assistApi({
+    ...options,
+    args: { prompt: '幫我加上開場字幕' },
+    async complete({ tools, messages }) {
+      round++
+      const names = offered(tools)
+      const reply = () => JSON.stringify((messages as unknown[]).at(-1))
+      if (round === 1) return { choices: [{ message: batch(call('find_tools', { query: 'index' })) }] }
+      if (round === 2) {
+        assert.match(reply(), /add_title/)
+        assert.doesNotMatch(reply(), /http_request|run_script|render_composition|parameters/)
+        return { choices: [{ message: batch(call('find_tools', { query: 'add_title' })) }] }
+      }
+      assert.ok(names.includes('add_title'))
+      assert.ok(!names.includes('clear_timeline'))
+      assert.match(JSON.stringify(tools), /duration/)
+      if (round === 3) return { choices: [{ message: batch(title('Opening')) }] }
+      assert.equal(round, 4)
+      return { choices: [{ message: done }] }
+    },
+  })
+  assert.equal(store.project.timeline.clips[0].text, 'Opening')
+  assert.equal(store.snapshot.usage.lastTurn?.toolCalls, 3)
+  await assistApi({
+    ...options,
+    guidance: new CloudGuidance(store),
+    args: { prompt: 'Thanks!' },
+    async complete({ tools }) {
+      assert.deepEqual(offered(tools), ['find_tools'])
+      return { choices: [{ message: done }] }
+    },
+  })
+})
+
+test('clear requests and live corrections receive matching schemas without separate lookups', async (t) => {
+  const { options, store, guidance } = fixture(t.signal, () => done)
+  let requests = 0
+  await assistApi({
+    ...options,
+    args: { prompt: 'Add a title' },
+    async complete({ tools }) {
+      const names = offered(tools)
+      if (++requests === 1) {
+        assert.ok(names.includes('add_title'))
+        assert.ok(!names.includes('rename_project'))
+        guidance.steer({
+          id: guidance.steerId,
+          requestId: crypto.randomUUID(),
+          prompt: 'Rename the project to Arrival',
+        })
+        return { choices: [{ message: batch(title('Superseded')) }] }
+      }
+      assert.ok(names.includes('rename_project'))
+      if (requests === 2)
+        return { choices: [{ message: batch(call('rename_project', { name: 'Arrival' })) }] }
+      return { choices: [{ message: done }] }
+    },
+  })
+  assert.equal(store.project.name, 'Arrival')
+  assert.equal(store.project.timeline.clips.length, 0)
+  assert.equal(store.snapshot.usage.lastTurn?.toolCalls, 1)
+})
+
+test('discovery respects disabled capabilities, refuses unavailable calls and stops on provider rejection', async (t) => {
+  const { options, store } = fixture(t.signal, () => done)
+  const model = 'text'
+  const caps = detectCapabilities({ model, metadata: { input_modalities: ['text'] } })
+  const provider = {
+    connected: true,
+    label: 'Text',
+    models: [model],
+    activeModel: model,
+    capabilities: { [model]: caps },
+  }
+  let round = 0
+  await assistApi({
+    ...options,
+    args: { prompt: 'hello' },
+    analysis: {
+      connection: { provider, vision: false, audio: false, connectionId: crypto.randomUUID() },
+      update() {},
+      async post() {
+        assert.fail('No media request permitted')
+      },
+      async open() {
+        assert.fail('No media sample permitted')
+      },
+    },
+    async complete({ tools, messages }) {
+      round++
+      const reply = () => JSON.stringify((messages as unknown[]).at(-1))
+      if (round === 1) return { choices: [{ message: batch(call('find_tools', { query: 'index' })) }] }
+      if (round === 2) {
+        assert.doesNotMatch(
+          reply(),
+          /inspect_frames|inspect_ranges|inspect_audio|http_request|apply_storyboard/,
+        )
+        return { choices: [{ message: batch(call('inspect_frames')) }] }
+      }
+      if (round === 3) {
+        assert.match(reply(), /unavailable/)
+        return { unsupported: 'toolCalling', provider }
+      }
+      assert.deepEqual(tools, [])
+      return { choices: [{ message: done }] }
+    },
+  })
+  assert.equal(round, 4)
+  assert.equal(store.project.timeline.clips.length, 0)
+})
 
 test('one edit finishes five minutes of titles across both former caps and reports live usage', async (t) => {
   let section = 0
