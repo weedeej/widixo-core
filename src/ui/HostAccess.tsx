@@ -11,12 +11,14 @@ function Decision({
   detail,
   code = false,
   canRemember = false,
+  mcpToolUpdate = false,
   decide,
 }: {
   title: string
   detail: string
   code?: boolean
   canRemember?: boolean
+  mcpToolUpdate?: boolean
   decide: (accept: boolean, always?: boolean) => Promise<void>
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -59,7 +61,7 @@ function Decision({
             </button>
           )}
           <button type="button" className="primary" disabled={busy} onClick={() => answer(true)}>
-            {code ? 'Allow once' : 'Allow full access'}
+            {mcpToolUpdate ? 'Approve update' : code ? 'Allow once' : 'Allow full access'}
           </button>
         </div>
       </div>
@@ -134,6 +136,7 @@ export function HostApprovalDialog() {
       detail={pending.detail}
       code
       canRemember={!!pending.httpOriginKey}
+      mcpToolUpdate={pending.mcpToolUpdate}
       decide={(accept, always) =>
         invoke('answer_host_approval', { id: pending.id, accept, ...(always && { always }) })
       }

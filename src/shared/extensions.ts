@@ -64,7 +64,13 @@ export interface ServerDetails extends ServerItem, ServerConfig {
   reviewId?: string
   hasToken: boolean
   hasOAuth: boolean
+  signedOut?: boolean
   headerCount: number
-  tools: { name: string; description: string }[]
+  tools: {
+    name: string
+    description: string
+    changed?: boolean
+    unavailable?: boolean
+  }[]
   allowed: string[]
 }

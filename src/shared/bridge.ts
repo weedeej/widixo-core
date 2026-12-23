@@ -159,6 +159,8 @@ export interface HostApproval {
   id: string
   title: string
   detail: string
+  /** Accepting saves the reviewed MCP tool definition on the host. */
+  mcpToolUpdate?: boolean
   /** Only HTTP requests can be remembered. Derived from the validated origin by the host. */
   httpOriginKey?: string
 }

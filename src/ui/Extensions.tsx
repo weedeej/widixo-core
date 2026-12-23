@@ -826,7 +826,13 @@ function ToolChoices({ server, save }: { server: ServerDetails; save: (allowed: 
             />
             <span className="ext-summary">
               <strong>{tool.name}</strong>
-              <span>{chatText(tool.description) || 'No description provided.'}</span>
+              <span>
+                {tool.unavailable
+                  ? 'Unavailable'
+                  : tool.changed
+                    ? 'Changed since approval. Review on next use.'
+                    : chatText(tool.description) || 'No description provided.'}
+              </span>
             </span>
           </label>
         ))}
@@ -891,11 +897,13 @@ export function ServerSettings({ filter = '' }: Props) {
   if (view) {
     const { id, name, transport } = view
     const local = transport === 'stdio'
+    // Older paired hosts omit signedOut and clear every selection on refresh.
+    const legacyRefresh = mobile && view.signedOut === undefined
     const refresh = (headers?: ServerHeader[]) =>
       run(async () => {
         show(await change('server_refresh', { id, headers }))
         editHeaders(false)
-        reset(revision + 1)
+        if (headers !== undefined || legacyRefresh) reset(revision + 1)
       })
     return (
       <Panel key={revision} busy={busy} error={error}>
@@ -965,16 +973,24 @@ export function ServerSettings({ filter = '' }: Props) {
                 })
               }
             />
+          ) : view.signedOut === false ? (
+            <p>No tools available.</p>
           ) : (
             <p>Signed out on this desktop. Refresh tools to sign in again.</p>
           ))}
         {!editingHeaders && (
           <div className="ext-manage">
-            <Confirm
-              label="Refresh tools"
-              warning="Reconnect, turn this server off and clear all approvals? You’ll need to review the tools again."
-              onConfirm={() => refresh()}
-            />
+            {legacyRefresh ? (
+              <Confirm
+                label="Refresh tools"
+                warning="Reconnect, turn this server off and clear all approvals? You’ll need to review the tools again."
+                onConfirm={() => refresh()}
+              />
+            ) : (
+              <button className="ext-link" onClick={() => refresh()}>
+                <RefreshCw /> Refresh tools
+              </button>
+            )}
             {view.hasOAuth && (
               <Confirm
                 label="Sign out"
@@ -1033,7 +1049,7 @@ export function ServerSettings({ filter = '' }: Props) {
           (item.transport === 'stdio' ? 'Local program' : 'Streamable HTTP') +
           ' · ' +
           (item.allowed.length
-            ? item.allowed.length + ' of ' + item.tools.length + ' tools approved'
+            ? item.allowed.length + ' of ' + item.tools.length + ' tools selected'
             : 'Choose tools to enable')
         return (
           <Row
