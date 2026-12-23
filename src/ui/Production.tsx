@@ -90,7 +90,7 @@ function LibraryRequirements({
   }
   return (
     <div className="field template-requirements">
-      Required UI libraries
+      Required libraries
       {value.map((item, index) => (
         <div className="fields" key={index}>
           <input
@@ -126,7 +126,7 @@ function LibraryRequirements({
       ))}
       {!validation.success && <span role="alert">{validation.error.issues[0].message}</span>}
       <select
-        aria-label="Add UI library"
+        aria-label="Add library"
         value=""
         onChange={(e) => {
           const item = available.find((lib) => lib.name === e.target.value)
@@ -134,7 +134,7 @@ function LibraryRequirements({
         }}
       >
         <option value="" disabled>
-          Add UI library…
+          Add library…
         </option>
         {available.map((lib) => (
           <option key={lib.name} value={lib.name}>
@@ -299,7 +299,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
       </div>
       {libraries && !!requirements.length && (
         <div className="field template-requirements">
-          Required UI libraries
+          Required libraries
           {requirements.map((item) => {
             const installed = libraries.find((lib) => lib.name === item.name)
             return (
@@ -321,7 +321,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
           })}
           {!!unmet.length && (
             <button className="btn" onClick={() => open({ settings: 'libraries' })}>
-              <Puzzle /> UI Libraries
+              <Puzzle /> Libraries
             </button>
           )}
         </div>

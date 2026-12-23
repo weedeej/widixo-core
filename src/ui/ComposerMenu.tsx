@@ -144,7 +144,7 @@ export function useSuggestions(
             ref,
             name,
             icon: Puzzle,
-            detail: 'UI library · ' + libraries.get(ref.id),
+            detail: 'Library · ' + libraries.get(ref.id),
           }
         if (ref.kind === 'skill')
           return { ref, name, icon: Sparkles, detail: chatText(skills.get(ref.id) || '') || 'Skill' }

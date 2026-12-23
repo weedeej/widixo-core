@@ -276,8 +276,7 @@ export function Composer({
             )
             const label = (ref.kind === 'skill' ? '$' : '@') + ref.label
             const name =
-              (ref.kind === 'server' ? 'MCP server ' : ref.kind === 'library' ? 'UI library ' : '') +
-              label
+              (ref.kind === 'server' ? 'MCP server ' : ref.kind === 'library' ? 'Library ' : '') + label
             return (
               <button
                 key={label}

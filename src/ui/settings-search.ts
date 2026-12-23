@@ -1,4 +1,4 @@
-import type { ExtensionCatalog } from '../shared/extensions'
+import type { ExtensionCatalog, LibraryItem, LibrarySearchResult } from '../shared/extensions'
 import { localDesktop } from './cloud-mode'
 
 const apiLimitKeywords = 'api edit steps rounds actions limits per message unlimited'
@@ -45,9 +45,9 @@ const categories = [
   {
     id: 'libraries',
     group: 'Extensions',
-    name: 'UI Libraries',
+    name: 'Libraries',
     keywords:
-      'library npm registry package version install uninstall remove enable disable animation remotion',
+      'ui library npm registry package version install uninstall remove enable disable animation remotion',
   },
   appearance,
   {
@@ -147,6 +147,29 @@ export function matchesSettingsFilter(
   return words(filter).every((term) => text.includes(term))
 }
 
+// Recommendations are local display data. Only the host catalog can enable a library.
+const recommendedLibraries = [
+  { name: 'sculta-3d', version: '0.4.7', description: 'Sculta WASM', category: 'Recommended' },
+]
+
+export function librarySections(items: LibraryItem[], filter: string, results?: LibrarySearchResult[]) {
+  const installed = new Map(items.map((item) => [item.name, item]))
+  if (results)
+    return { visible: results.map((item) => installed.get(item.name) ?? item), recommended: [] }
+
+  return {
+    visible: items.filter((item) =>
+      matchesSettingsFilter(filter, {
+        ...recommendedLibraries.find((entry) => entry.name === item.name),
+        ...item,
+      }),
+    ),
+    recommended: recommendedLibraries.filter(
+      (item) => !installed.has(item.name) && matchesSettingsFilter(filter, item),
+    ),
+  }
+}
+
 function matchingCategory(
   terms: string[],
   id: SettingsCategory,
@@ -158,15 +181,13 @@ function matchingCategory(
 ) {
   const text = words([group, name, keywords, ...(id === 'assistant' ? models : [])].join(' ')).join(' ')
   const filter = terms.filter((term) => !text.includes(term)).join(' ')
-  const items =
-    id === 'skills'
-      ? catalog?.skills
-      : id === 'mcp'
-        ? catalog?.servers
-        : id === 'libraries'
-          ? catalog?.libraries
-          : undefined
-  if (filter && !items?.some((item) => matchesSettingsFilter(filter, item))) return []
+  if (filter && id === 'libraries') {
+    const { visible, recommended } = librarySections(catalog?.libraries ?? [], filter)
+    if (!visible.length && !recommended.length) return []
+  } else if (filter) {
+    const items = id === 'skills' ? catalog?.skills : id === 'mcp' ? catalog?.servers : undefined
+    if (!items?.some((item) => matchesSettingsFilter(filter, item))) return []
+  }
   return [{ id, group, name, filter }]
 }
 

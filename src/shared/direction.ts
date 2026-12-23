@@ -32,7 +32,7 @@ export const requiredLibrariesSchema = z
   .array(libraryRequirementSchema)
   .refine(
     (libraries) => new Set(libraries.map((item) => item.name)).size === libraries.length,
-    'Choose one version of each UI library.',
+    'Choose one version of each library.',
   )
 export interface CreativeTemplate {
   id: string

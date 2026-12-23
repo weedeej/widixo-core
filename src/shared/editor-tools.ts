@@ -104,7 +104,7 @@ for (const [key, schema] of Object.entries(editSchemas)) {
 export const templateTools: ToolCatalog = {
   ...graphicsTools,
   save_template: tool(
-    'Create a reusable template on request. Supply all nine direction fields to author it from scratch, or omit direction to capture this cut. Include required UI libraries by npm name and exact version. Omit requiredLibraries to inherit the cut’s pins, or use [] for none.',
+    'Create a reusable template on request. Supply all nine direction fields to author it from scratch, or omit direction to capture this cut. Include required libraries by npm name and exact version. Omit requiredLibraries to inherit the cut’s pins, or use [] for none.',
     {
       name,
       direction: directionSchema.optional(),

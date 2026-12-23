@@ -34,7 +34,7 @@ import { McpHeaders, readHeaders } from './McpHeaders'
 import { IconButton, invoke, mobile, useEditor } from './editor'
 import { useCatalog } from './useCatalog'
 import { LibraryVersion } from './LibraryVersion'
-import { matchesSettingsFilter } from './settings-search'
+import { librarySections, matchesSettingsFilter } from './settings-search'
 import './extensions.css'
 
 type Props = { filter?: string }
@@ -229,9 +229,11 @@ export function ExtensionsButton() {
 
 function LibraryRow({
   item,
+  label,
   run,
 }: {
   item: LibraryItem | LibrarySearchResult
+  label?: string
   run: ReturnType<typeof useExtensionAction>['run']
 }) {
   const { name } = item
@@ -247,6 +249,7 @@ function LibraryRow({
     <div className="ext-row ext-library">
       <a
         href={'https://www.npmjs.com/package/' + name}
+        title={label ? name : undefined}
         target={'CutlineAndroid' in window ? '_self' : '_blank'}
         rel="noopener noreferrer"
         onClick={(e) => {
@@ -255,7 +258,7 @@ function LibraryRow({
           void run(() => invoke('library_open', { name }))
         }}
       >
-        {name} <ExternalLink size={13} />
+        {label ?? name} <ExternalLink size={13} />
       </a>
       <form onSubmit={install}>
         <LibraryVersion name={name} label={'Version of ' + name} value={version} change={edit} />
@@ -293,10 +296,7 @@ export function LibrarySettings({ items, filter = '' }: Props & { items: Library
   const { busy, error, run, clear } = useExtensionAction()
   const [query, setQuery] = useState('')
   const [results, show] = useState<LibrarySearchResult[]>()
-  const installed = new Map(items.map((item) => [item.name, item]))
-  const visible = results
-    ? results.map((item) => installed.get(item.name) ?? item)
-    : items.filter((item) => matchesSettingsFilter(filter, item))
+  const { visible, recommended } = librarySections(items, filter, results)
   return (
     <Panel busy={busy} error={error}>
       <form
@@ -326,12 +326,20 @@ export function LibrarySettings({ items, filter = '' }: Props & { items: Library
           <Search /> Search
         </button>
       </form>
-      {!error && !visible.length && (
+      {!error && !visible.length && !recommended.length && (
         <p role="status">{results || filter ? 'No matching libraries.' : 'No libraries installed.'}</p>
       )}
       {visible.map((item) => (
         <LibraryRow key={item.name + '@' + item.version} item={item} run={run} />
       ))}
+      {recommended.length > 0 && (
+        <>
+          <h4>Recommended</h4>
+          {recommended.map((item) => (
+            <LibraryRow key={item.name} item={item} label={item.description} run={run} />
+          ))}
+        </>
+      )}
     </Panel>
   )
 }

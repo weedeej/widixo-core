@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ExtensionCatalog } from '../shared/extensions'
-import { matchesSettingsFilter, searchCloudSettings, searchSettings } from './settings-search'
+import {
+  librarySections,
+  matchesSettingsFilter,
+  searchCloudSettings,
+  searchSettings,
+} from './settings-search'
 
 test('public editor settings find BYOK controls, data sharing and workspace removal', () => {
   const publicIds = (query: string) => searchCloudSettings(query, ['vision-model-123']).map((c) => c.id)
@@ -120,7 +125,7 @@ test('appearance is searchable on desktop, web and companion', () => {
   }
 })
 
-test('Desktop and paired clients can search UI Libraries by registry, name and installed version', () => {
+test('Desktop and paired clients can search Libraries by registry, name and installed version', () => {
   const extensions = {
     ...catalog,
     libraries: [{ name: '@studio/icons', version: '1.2.3', enabled: false }],
@@ -128,15 +133,45 @@ test('Desktop and paired clients can search UI Libraries by registry, name and i
   for (const mobile of [false, true]) {
     assert.equal(
       searchSettings('npm registry', mobile, { ...catalog, libraries: [] })[0].name,
-      'UI Libraries',
+      'Libraries',
     )
     assert.deepEqual(
       searchSettings('UI libraries studio icons 1.2.3', mobile, extensions).map((item) => item.id),
       ['libraries'],
     )
-    assert.deepEqual(searchSettings('UI libraries', mobile, catalog), [])
+    assert.deepEqual(searchSettings('Libraries', mobile, catalog), [])
   }
-  assert.deepEqual(searchCloudSettings('UI libraries', [], extensions), [])
+  assert.deepEqual(searchCloudSettings('Libraries', [], extensions), [])
+})
+
+test('Sculta WASM is discoverable before installation only where Libraries is available', () => {
+  const extensions = { ...catalog, libraries: [] }
+  for (const query of ['Sculta WASM', 'sculta-3d', 'Recommended libraries']) {
+    for (const mobile of [false, true]) {
+      const [match] = searchSettings(query, mobile, extensions)
+      assert.equal(match.name, 'Libraries')
+      const { visible, recommended } = librarySections([], match.filter)
+      assert.deepEqual(visible, [])
+      assert.deepEqual(
+        recommended.map((item) => item.name),
+        ['sculta-3d'],
+      )
+      assert.deepEqual(searchSettings(query, mobile, catalog), [])
+    }
+    assert.deepEqual(searchCloudSettings(query, [], extensions), [])
+  }
+})
+
+test('an installed library replaces its recommendation even when disabled or found through npm', () => {
+  const installed = { name: 'sculta-3d', version: '0.4.6', enabled: false }
+  const expected = { visible: [installed], recommended: [] }
+  assert.deepEqual(librarySections([installed], ''), expected)
+  assert.deepEqual(librarySections([installed], 'sculta wasm'), expected)
+  const results = librarySections([], '').recommended
+  assert.deepEqual(librarySections([installed], '', results), expected)
+  assert.deepEqual(librarySections([], '', results), { visible: results, recommended: [] })
+  assert.deepEqual(librarySections([], '', []), { visible: [], recommended: [] })
+  assert.deepEqual(librarySections([], 'icons'), { visible: [], recommended: [] })
 })
 
 test('settings search filters a single matching skill or server and includes disabled entries', () => {
