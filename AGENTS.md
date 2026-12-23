@@ -12,6 +12,8 @@ Always follow the current design scheme for UI primitives and components. Reuse 
 
 For a completed product change, deliver a verified build unless the user narrows the scope. Skip version bumps, builds and restarts for documentation, instructions or tests alone unless requested.
 
+After every consuming app build, follow that app’s cleanup instructions. Keep only the latest verified local artifacts for each target, edition and format. The Core type check emits no artifacts.
+
 1. Bump the core patch version by default, update its lockfile and run `npm run build` for the core type check.
 2. Identify which apps use the changed code. Check their local dependency versions, lockfiles and companion peer range. Refresh installed copies with `npm ci` in the affected consumers, handling companion before desktop.
 3. Verify the behavior in the consuming apps. Follow their AGENTS.md instructions to produce the desktop and companion kit or rebuild and restart the standalone web preview, as applicable. A change used by both editions requires both workflows.
