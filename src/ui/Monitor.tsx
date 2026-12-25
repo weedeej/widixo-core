@@ -44,7 +44,7 @@ export function Monitor() {
   const total = durationOf(timeline)
   const video = useRef<HTMLVideoElement>(null)
   const standby = useRef<HTMLVideoElement>(null)
-  const warming = useRef<HTMLVideoElement | null>(null)
+  const warming = useRef<{ next: HTMLVideoElement; limit: number } | null>(null)
   const stage = useRef<HTMLElement>(null)
   const [muted, mute] = useState(false)
   const [expanded, expand] = useState(false)
@@ -155,12 +155,11 @@ export function Monitor() {
     if (Math.abs(v.currentTime - target) > (playing ? 0.12 : 0.0005)) v.currentTime = target
   }
   useLayoutEffect(() => {
-    const next = warming.current
+    const warm = warming.current
     warming.current = null
-    if (!next) return
-    // Discard an interrupted warmup, including a delayed handoff that would
-    // skip the beginning of the new segment.
-    if (next !== video.current || !playing || next.currentTime >= frame) {
+    if (!warm) return
+    const { next, limit } = warm
+    if (next !== video.current || !playing || next.currentTime >= limit) {
       next.pause()
       next.currentTime = 0
     }
@@ -193,20 +192,25 @@ export function Monitor() {
       }
     })
     let handle = 0
-    function tick() {
+    let previous = performance.now()
+    function tick(now: number) {
+      const interval = Math.max(0, (now - previous) / 1000)
+      previous = now
       if (v && !v.paused && !v.seeking) {
         const end = proxy!.start + proxy!.length
         const remaining = proxy!.length - v.currentTime
         const next = standby.current
-        // Start muted within the last two frames. Cap this at the measured
-        // Chromium startup interval so low frame rates don't start too early.
-        const warmup = Math.min(2 * frame, 0.04)
+        // Start within the final frame so the standby stays on frame zero.
+        // Cap the lead on low frame rate timelines.
+        const warmup = Math.min(frame, 0.04)
         if (next && remaining <= warmup && next.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
           if (!warming.current) {
-            warming.current = next
+            // Allow one display interval for the clock sample and React commit.
+            // Bound it so a stalled animation loop cannot hide a late handoff.
+            warming.current = { next, limit: frame + Math.min(interval, frame) }
             // The normal foreground play path handles any autoplay failure.
             void next.play().catch(() => {})
-          } else if (!next.paused && next.currentTime >= frame) {
+          } else if (!next.paused && next.currentTime >= warming.current.limit) {
             next.pause()
             next.currentTime = 0
           }
