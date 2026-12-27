@@ -19,7 +19,7 @@ import {
   Unplug,
   X,
 } from 'lucide-react'
-import type { Tokens } from '../shared/bridge'
+import type { HttpApproval, Tokens } from '../shared/bridge'
 import { invoke, mobile, useEditor } from './editor'
 import { AppearanceSettings } from './Appearance'
 import { CompanionSettings } from './CompanionSettings'
@@ -221,23 +221,72 @@ function AssistantSettings() {
   )
 }
 
-function ClearHttpApprovals() {
+function HttpApprovals() {
   const { notify, progress } = useEditor()
-  const [state, setState] = useState<'idle' | 'clearing' | 'cleared'>('idle')
-  async function clear() {
-    setState('clearing')
+  const [approvals, setApprovals] = useState<HttpApproval[]>([])
+  const [state, setState] = useState<'loading' | 'idle' | 'saving' | 'cleared'>('loading')
+  const busy = !!progress
+  useEffect(() => {
+    if (busy) return
+    let active = true
+    setState('loading')
+    invoke('list_http_approvals')
+      .then((sites) => {
+        if (active) setApprovals(sites)
+      })
+      .catch(() => {
+        if (active) notify('Could not load HTTP approvals.')
+      })
+      .finally(() => {
+        if (active) setState('idle')
+      })
+    return () => {
+      active = false
+    }
+  }, [busy])
+  async function revoke(key?: string) {
+    setState('saving')
     try {
-      await invoke('clear_http_approvals')
-      setState('cleared')
+      if (key) {
+        setApprovals(await invoke('revoke_http_approval', { key }))
+        setState('idle')
+      } else {
+        await invoke('clear_http_approvals')
+        setApprovals([])
+        setState('cleared')
+      }
     } catch {
-      notify('Could not clear HTTP approvals.')
+      notify(key ? 'Could not revoke HTTP approval.' : 'Could not clear HTTP approvals.')
       setState('idle')
     }
   }
+  const disabled = busy || state !== 'idle'
   return (
-    <button type="button" className="btn" disabled={!!progress || state !== 'idle'} onClick={clear}>
-      {state === 'cleared' ? 'HTTP approvals cleared' : 'Clear HTTP approvals'}
-    </button>
+    <>
+      {approvals.length > 0 && <h4>Always allowed sites</h4>}
+      {approvals.map(({ key, origin }) => {
+        const label = origin ?? `Unknown site (${key.slice(0, 8)})`
+        return (
+          <div className="ext-row" key={key}>
+            <span className="ext-summary">
+              <strong>{label}</strong>
+            </span>
+            <button
+              type="button"
+              className="btn"
+              aria-label={`Revoke ${label}`}
+              disabled={disabled}
+              onClick={() => revoke(key)}
+            >
+              Revoke
+            </button>
+          </div>
+        )
+      })}
+      <button type="button" className="btn" disabled={disabled} onClick={() => revoke()}>
+        {state === 'cleared' ? 'HTTP approvals cleared' : 'Clear HTTP approvals'}
+      </button>
+    </>
   )
 }
 
@@ -451,7 +500,7 @@ function Section({ id, filter }: { id: SettingsCategory; filter: string }) {
     return (
       <>
         {cloud ? <CloudPrivacy /> : <DataSharing />}
-        {(cloud || !mobile) && <ClearHttpApprovals />}
+        {(cloud || !mobile) && <HttpApprovals />}
       </>
     )
   if (cloud && id !== 'skills') {

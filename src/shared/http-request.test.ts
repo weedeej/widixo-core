@@ -16,7 +16,8 @@ test('remembered approval covers only the displayed origin across paths, queries
       executeHttpRequest(
         { method, url, body: method === 'POST' ? 'new body' : undefined },
         t.signal,
-        async ({ detail, httpOriginKey }) => {
+        async ({ detail, httpOriginKey, httpOrigin }) => {
+          assert.equal(httpOrigin, new URL(url).origin)
           assert.ok(
             detail.startsWith('“Allow always” covers any request to ' + new URL(url).origin + '\n'),
           )

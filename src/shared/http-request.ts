@@ -250,11 +250,12 @@ export async function executeHttpRequest(
   signal.throwIfAborted()
   const { method, url, headers, body, detail } = requestDetails(args, wav)
   // Match the same scheme, host and effective port across paths, methods and
-  // payloads. Never persist a URL or any other request content in a grant.
+  // payloads. Only the normalized origin and its digest belong in a grant.
   const action: Omit<HostApproval, 'id'> = { title: 'Send HTTP request?', detail }
   if (globalThis.crypto?.subtle) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url.origin))
     signal.throwIfAborted()
+    action.httpOrigin = url.origin
     action.httpOriginKey = Array.from(new Uint8Array(digest), (n) =>
       n.toString(16).padStart(2, '0'),
     ).join('')

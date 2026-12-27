@@ -155,6 +155,10 @@ export interface EditorView {
   clipId?: string
   mediaIds?: string[]
 }
+export interface HttpApproval {
+  key: string
+  origin?: string
+}
 export interface HostApproval {
   id: string
   title: string
@@ -163,6 +167,7 @@ export interface HostApproval {
   mcpToolUpdate?: boolean
   /** Only HTTP requests can be remembered. Derived from the validated origin by the host. */
   httpOriginKey?: string
+  httpOrigin?: string
 }
 export interface DesktopAccountState {
   email?: string
