@@ -1,6 +1,8 @@
 import type { Message } from '../../shared/bridge'
 import { httpMessages } from '../../shared/http-request'
 
+export const httpRecovery = `Correct invalid arguments locally. If Widixo reports a rejected payload and allows correction, fix the body or Content-Type within the user's request. Widixo retries eligible reads automatically. After failure, try an authorized workaround without repeating the failed request. After denial, Stop, an uncertain write or omitted data, do not resend or bypass the restriction. Continue independent work and explain any remaining limitation. A request to continue is not permission to retry.`
+
 export type Turn = 'assistant' | 'template' | 'revision' | 'extract'
 export const interruptedEdit = 'interrupted edit'
 // Older project files contain plain messages without any turn markers.

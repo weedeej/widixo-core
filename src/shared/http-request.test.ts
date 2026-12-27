@@ -156,7 +156,7 @@ test('unsafe targets, credentials, ambiguous URLs and invalid request options ne
   }
 })
 
-test('redirects and transport diagnostics stay private and a failed request is never repeated', async (t) => {
+test('redirects and transport diagnostics stay private across a safe read retry', async (t) => {
   const attempts: RequestInit[] = []
   const send = async (_url: string, init: RequestInit) => {
     attempts.push(init)
@@ -167,7 +167,8 @@ test('redirects and transport diagnostics stay private and a failed request is n
     assert.match(error.message, /may have reached the server/)
     return true
   })
-  assert.equal(attempts.length, 1)
+  assert.equal(attempts.length, 2)
+  assert.deepEqual(attempts[1], { ...attempts[0], signal: attempts[1].signal })
   assert.equal(attempts[0].redirect, 'error')
   assert.equal(attempts[0].credentials, 'omit')
   assert.equal(attempts[0].mode, 'cors')

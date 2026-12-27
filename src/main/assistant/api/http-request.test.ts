@@ -128,7 +128,37 @@ for (const mix of ['alone', 'with an unchanged timeline read']) {
   })
 }
 
-test('a failed HTTP status remains readable but changing the body or headers cannot repeat the write', async (t) => {
+test('a rejected payload can be corrected before continuing the edit', async (t) => {
+  const steps = [
+    { tool_calls: [call('send')] },
+    { tool_calls: [call('fixed', 'http_request', { ...post, body: '{"text":"private narration"}' })] },
+    { content: 'Accepted.' },
+  ]
+  const replies = new Map<string, string>()
+  let rejected = false
+  const { edit, sent, store } = fixture(
+    t.signal,
+    async ({ messages }) => {
+      for (const entry of messages as { role: string; tool_call_id: string; content: string }[])
+        if (entry.role === 'tool') replies.set(entry.tool_call_id, entry.content)
+      return { choices: [{ message: steps.shift() }] }
+    },
+    {
+      async respond() {
+        if (rejected) return new Response('accepted')
+        rejected = true
+        return new Response('Missing text', { status: 422 })
+      },
+    },
+  )
+  await edit()
+  assert.match(JSON.parse(replies.get('send')!).guidance, /correct/i)
+  assert.equal(JSON.parse(replies.get('fixed')!).ok, true)
+  assert.deepEqual(sent, [post.url, post.url])
+  assert.doesNotMatch(JSON.stringify(store.messages), /private narration|Missing text/)
+})
+
+test('a 503 blocks a changed write but retries a separate status read automatically', async (t) => {
   const headers = [
     { name: 'Content-Type', value: 'application/json' },
     { name: 'Accept', value: 'audio/wav' },
@@ -161,7 +191,8 @@ test('a failed HTTP status remains readable but changing the body or headers can
   assert.equal(response.status, 503)
   assert.equal(response.ok, false)
   assert.equal(response.body, 'private error body')
-  assert.deepEqual(sent, [post.url, status.url])
+  assert.deepEqual(sent, [post.url, status.url, status.url])
+  assert.match(JSON.parse(replies.get('status')!).guidance, /workaround/i)
   assert.match(replies.get('retry')!, /blocked/i)
   assert.ok(store.messages.some((m) => m.role === 'error' && m.text === 'http request'))
   assert.doesNotMatch(JSON.stringify(store.messages), /private error body|example.test|revised/)
