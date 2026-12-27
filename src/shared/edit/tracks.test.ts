@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeVideoAt, trackIdOf, tracksOf, visibleTracks, type Clip, type Project } from '../model'
+import {
+  activeVideoAt,
+  titleLayout,
+  trackIdOf,
+  tracksOf,
+  visibleTracks,
+  type Clip,
+  type Project,
+} from '../model'
 import {
   beatTimes,
   beatTrackOf,
@@ -208,6 +216,53 @@ test('new overlapping titles take an unoccupied visible position and respect man
     p.timeline.clips.filter((c) => original.some((t) => t.id === c.id)),
     original,
   )
+})
+
+test('large multiline titles fit around manual text, reflow on resize and respect locks', () => {
+  const p = fixture()
+  const args = { start: 12, duration: 2, newTrack: true }
+  run(p, 'add_title', { ...args, text: 'Middle', fontSize: 46, position: 'center' })
+  const manual = p.timeline.clips.at(-1)!
+  run(p, 'add_title', { ...args, text: 'Morning light\nAcross the valley', fontSize: 102 })
+  run(p, 'add_title', { ...args, text: 'North\nSouth', fontSize: 102 })
+  run(p, 'set_canvas', { width: 960, height: 540 })
+  const blocks = p.timeline.clips.slice(-3).map((c) => titleLayout(c, p.timeline))
+  assert.deepEqual(blocks[1].lines, ['Morning light', 'Across the valley'])
+  const [upper, middle, lower] = blocks.sort((a, b) => a.top - b.top)
+  assert.ok(upper.top > 0 && upper.top + upper.blockHeight <= middle.top)
+  assert.ok(lower.top >= middle.top + middle.blockHeight && lower.top + lower.blockHeight < 540)
+  assert.deepEqual(p.timeline.clips.at(-3), manual)
+  const locked = p.timeline.clips.at(-1)!
+  run(p, 'update_track', { trackId: locked.trackId, locked: true })
+  run(p, 'update_title', { clipId: manual.id, position: 'bottom' })
+  assert.deepEqual(p.timeline.clips.at(-1), locked)
+  const editable = p.timeline.clips.at(-2)!
+  run(p, 'update_title', { clipId: editable.id, position: 'top' })
+  run(p, 'set_canvas', { width: 640, height: 720 })
+  assert.equal(titleLayout(p.timeline.clips.at(-2)!, p.timeline).top, 72)
+})
+
+test('editing wrapped text repacks only concurrent automatic titles', () => {
+  const p = fixture()
+  run(p, 'set_canvas', { width: 640, height: 480 })
+  const args = { start: 12, duration: 2, newTrack: true, fontSize: 90, text: 'North' }
+  run(p, 'add_title', args)
+  run(p, 'add_title', args)
+  const earlier = p.timeline.clips.slice(-2)
+  run(p, 'add_title', { ...args, start: 14 })
+  run(p, 'add_title', { ...args, start: 14 })
+  run(p, 'update_title', { clipId: p.timeline.clips.at(-1)!.id, text: 'WWWWWWWWWW' })
+  const [a, b] = p.timeline.clips.slice(-2).map((c) => titleLayout(c, p.timeline))
+  assert.equal(b.lines.length, 2)
+  assert.ok(a.top + a.blockHeight <= b.top || b.top + b.blockHeight <= a.top)
+  assert.deepEqual(p.timeline.clips.slice(-4, -2), earlier)
+})
+
+test('title wrapping respects graphemes, blank lines and font advances', () => {
+  const canvas = { width: 640, height: 480 }
+  const layout = (text: string) => titleLayout({ text, fontSize: 100 }, canvas).lines
+  assert.deepEqual(layout('iiiiiiiiii'), ['iiiiiiiiii'])
+  assert.deepEqual(layout('你好世界🌳👩‍💻\n\nHi'), ['你好世界🌳', '👩‍💻', '', 'Hi'])
 })
 
 test('OTIO separates simultaneous titles, shots and camera sound in bottom-up stack order', () => {

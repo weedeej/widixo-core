@@ -10,6 +10,14 @@ The editor keeps the original title, video and audio rows visible. Add a track w
 
 The [render plan](../src/shared/edit/render-plan.ts) selects the top visible video at each instant and draws visible titles over it. When a cutaway ends, the lower shot resumes at its elapsed source time. Every unmuted audio and video row contributes sound, including hidden or covered video. [Beat timing](../src/shared/edit/sync.ts) follows the selected reference or automatically chooses an analyzed, audible track, preferring audio. [OpenTimelineIO export](../src/shared/edit/otio.ts) writes populated rows in stack order and separates camera sound from picture.
 
+## Automatic title placement
+
+Core uses the saved canvas dimensions, font size and wrapped lines to reserve vertical space for simultaneous titles on visible tracks. Choosing a position in the inspector fixes that title at its anchor. Older titles without automatic placement metadata keep their anchors too.
+
+[Title layout](../src/shared/title-layout.ts) shares line breaks and line height across the [React renderer](../src/shared/visuals.tsx) and Desktop Quick. Desktop's `src/main/render/graph.ts` centers each line with FFmpeg. Production passes placement through `src/main/render/production.ts`. Standalone Web's `src/ui/local-render/plan.ts` carries the clip into Film. Android and PWA use the host renderer. Font fallback can change glyph widths across platforms.
+
+Compare preview and exported frames with a fixed center title, large overlapping titles that wrap, and a hidden title track. Check the same cut after resizing the canvas and changing the text. When the blocks cannot fit, separation is not guaranteed.
+
 ## Platform integration
 
 - **Desktop Standard and Local** use the [timeline](../src/ui/Timeline.tsx), [track controls](../src/ui/TrackActions.tsx) and [placement controls](../src/ui/TrackPlacement.tsx) in Core. Desktop’s `src/main/render/graph.ts` builds the FFmpeg picture and sound plan. Production uses `src/main/render/production.ts` and `composition.tsx` for scenes and titles. Standard account sync validates tracks in `src/main/accounts/documents.ts`.

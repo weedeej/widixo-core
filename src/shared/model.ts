@@ -1,3 +1,5 @@
+export { titleLayout } from './title-layout'
+
 /** All times are seconds. Clip.start is absolute, keyframe/ramp times are clip-local. */
 export interface Music {
   bpm: number
@@ -97,6 +99,8 @@ export interface Clip {
   text?: string
   fontSize?: number
   color?: string
+  /** Automatic title line-box top as a fraction of canvas height. Absent on manual and legacy clips. */
+  autoTitle?: number
   position?: 'top' | 'center' | 'bottom'
   decision?: { role: string; reason: string; locked?: boolean }
   envelope?: { time: number; gain: number }[]

@@ -1,3 +1,4 @@
+import { placeTitles } from './title-placement'
 import { command, editableTrack, findClip } from './operation'
 import { sceneTools } from './scene-tools'
 import { destination, placement, trackTools } from './track-tools'
@@ -27,29 +28,6 @@ function trackEnd(project: Project, id: string): number {
     (end, c) => (trackIdOf(c) === id ? Math.max(end, c.start + c.duration) : end),
     0,
   )
-}
-
-/** Keep simultaneous titles legible without moving any existing text. */
-function placeTitle(timeline: Timeline, clip: Clip) {
-  if (clip.position || !timeline.tracks) return
-  const others = new Set(
-    timeline.tracks
-      .filter((t) => t.type === 'title' && !t.hidden && t.id !== trackIdOf(clip))
-      .map((t) => t.id),
-  )
-  const occupied = new Set(
-    timeline.clips
-      .filter(
-        (c) =>
-          others.has(trackIdOf(c)) &&
-          c.start < clip.start + clip.duration - epsilon &&
-          clip.start < c.start + c.duration - epsilon,
-      )
-      .map((c) => c.position ?? 'center'),
-  )
-  if (!occupied.has('center')) return
-  if (!occupied.has('bottom')) clip.position = 'bottom'
-  else if (!occupied.has('top')) clip.position = 'top'
 }
 
 function rippleAfter(project: Project, clip: Clip, delta: number) {
@@ -182,7 +160,7 @@ const tools = {
         volume: 1,
         speed: 1,
       }
-      placeTitle(p.timeline, clip)
+      if (!a.position) clip.autoTitle = 0
       p.timeline.clips.push(clip)
     },
   ),
@@ -190,7 +168,9 @@ const tools = {
     { clipId, ...title.partial().shape },
     'Edit text or styling.',
     (p, { clipId, ...a }) => {
-      Object.assign(findClip(p, clipId, 'title'), a)
+      const clip = findClip(p, clipId, 'title')
+      Object.assign(clip, a)
+      if (a.position) delete clip.autoTitle
     },
   ),
   remove_clip: command({ clipId, ripple }, 'Remove one clip. Ripple closes the gap.', (p, a) => {
@@ -399,5 +379,6 @@ export function edit(project: Project, { tool, args }: Command): Timeline {
     delete next.timeline.beatTrackId
   const errors = validateTimeline(next)
   if (errors.length) throw new Error(errors.join('\n'))
+  placeTitles(next.timeline)
   return next.timeline
 }

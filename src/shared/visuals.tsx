@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion'
-import type { Clip, Scene, SceneLayer } from './model'
+import { titleLayout, type Clip, type Scene, type SceneLayer } from './model'
 
 // Both runtimes supply a media decoder. Layout, animation and typography remain identical.
 type Draw = (style: CSSProperties) => ReactNode
@@ -199,30 +199,31 @@ export function Overlay({
 
 export function Title({
   title,
+  canvas,
   scale,
   opacity,
 }: {
-  title: Pick<Clip, 'text' | 'fontSize' | 'position' | 'color'>
+  title: Pick<Clip, 'text' | 'fontSize' | 'position' | 'color' | 'autoTitle'>
+  canvas?: { width: number; height: number }
   scale: number
   opacity: number
 }) {
   const { width, height } = useVideoConfig()
+  const layout = titleLayout(title, canvas ?? { width, height })
   return (
     <AbsoluteFill
       style={{
         color: title.color ?? 'white',
-        fontSize: (title.fontSize ?? 64) * scale,
-        justifyContent:
-          title.position === 'top' ? 'flex-start' : title.position === 'bottom' ? 'flex-end' : 'center',
+        fontSize: layout.fontSize * scale,
+        lineHeight: layout.lineHeight * scale + 'px',
+        top: layout.top * scale,
         opacity,
-        padding: height * 0.1 + 'px ' + width * 0.04 + 'px',
         textAlign: 'center',
-        whiteSpace: 'pre-wrap',
-        overflowWrap: 'anywhere',
+        whiteSpace: 'pre',
         textShadow: '0 2px 5px #0009',
       }}
     >
-      {title.text}
+      {layout.lines.join('\n')}
     </AbsoluteFill>
   )
 }

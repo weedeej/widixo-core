@@ -97,6 +97,7 @@ const clip = z.strictObject({
   decision: decisionSchema.optional(),
   envelope: envelopeSchema.optional(),
   scene: sceneSchema.optional(),
+  autoTitle: z.number().optional(),
   ...title.partial().shape,
 })
 
@@ -158,7 +159,8 @@ function checkAutomation(c: Clip): string[] {
     if (c.envelope) errors.push('Audio envelopes require sound')
     if (!c.text || c.mediaId || c.ramp || c.speed !== 1 || c.sourceIn !== 0)
       errors.push('Titles require text and cannot link to media or change speed')
-  } else if (c.text || c.color || c.position || c.fontSize) errors.push('Text settings require a title')
+  } else if (c.text || c.color || c.position || c.fontSize || c.autoTitle !== undefined)
+    errors.push('Text settings require a title')
   return errors
 }
 

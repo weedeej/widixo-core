@@ -1,3 +1,4 @@
+import { placeTitles } from './edit/title-placement'
 import { validateTimeline } from './edit'
 import type { Media, Project, Timeline } from './model'
 import { clipMediaIds } from './model'
@@ -355,6 +356,11 @@ export class Store {
     })
   }
   commit(timeline: Timeline, acceptStory = false) {
+    const previous = this.project.timeline
+    if (timeline.width !== previous.width || timeline.height !== previous.height) {
+      timeline = structuredClone(timeline)
+      placeTitles(timeline)
+    }
     const errors = validateTimeline({ ...this.project, timeline })
     if (errors.length) throw new Error(errors.join(' '))
     if (JSON.stringify(timeline) === JSON.stringify(this.project.timeline)) {
