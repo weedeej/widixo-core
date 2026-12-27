@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Store } from '../../shared/store'
+import { SourceContext } from '../../shared/perception/context'
+import { validateContext } from '../../shared/perception/coverage'
 import { estimateTokens } from './dialogue'
 
 function project() {
@@ -55,6 +57,87 @@ test('a compacted conversation keeps the original transcript and reuses its summ
   assert.equal(next.at(-1)?.text, 'Continue')
   reopened.clearChat()
   assert.deepEqual(open().beginTurn('Start over'), [])
+})
+
+test('clear chat forgets observations across reloads while keeping the rough cut reviewable', async () => {
+  const open = project()
+  const store = open()
+  const other = store.project.id
+  store.beginTurn('Other conversation')
+  store.writeObservations(other, ['Other notes'])
+  store.create('Film')
+  const photo = {
+    id: 'portrait',
+    kind: 'image' as const,
+    name: 'Scene',
+    path: 'photo',
+    width: 800,
+    height: 600,
+    fps: 0,
+    duration: 0,
+    hasAudio: false,
+    context: 'User caption',
+  }
+  store.putMedia([photo])
+  const sourceKey = async () => 'original'
+  const context = new SourceContext(store, () => store.project.media, {
+    sourceKey,
+    batchSize: 1,
+    audioTools: '',
+    async surveySheets() {
+      throw new Error('Unexpected survey')
+    },
+    async inspectFrames() {
+      throw new Error('Unexpected inspection')
+    },
+  })
+  const sample = { mediaId: photo.id, time: 0 }
+  const note = { ...sample, event: 'Arrival', observation: 'Waving', uncertainty: 'Possibly' }
+  ;(await context.delivery([sample])).delivered()
+  await context.record({ moments: [note] })
+  const timeline = {
+    ...store.project.timeline,
+    clips: [
+      {
+        id: 'shot',
+        mediaId: photo.id,
+        track: 'video' as const,
+        start: 0,
+        duration: 3,
+        sourceIn: 0,
+        speed: 1,
+        volume: 1,
+        decision: { role: 'Opening', reason: 'Meet the cast' },
+      },
+    ],
+  }
+  store.beginTurn('Old prompt')
+  store.stage({ revision: 'draft', timeline, context: await context.plan(timeline, 'First day') })
+  store.recordTurn({ input: 20, output: 10, cached: 5, toolCalls: 1 })
+  store.configure({ hostAccess: 'ask' })
+  const before = store.snapshot
+  assert.equal((await context.recall({})).data.total, 1)
+  open().clearChat()
+  store.reload()
+  assert.equal((await context.recall({})).data.total, 0)
+  await assert.rejects(context.record({ moments: [note] }), /exact displayed sample/)
+  const reopened = open()
+  assert.equal(reopened.messages.length, 0)
+  assert.deepEqual(reopened.readObservations(reopened.project.id), [])
+  assert.deepEqual(reopened.snapshot.usage, before.usage)
+  assert.deepEqual(reopened.settings, before.settings)
+  assert.deepEqual(reopened.project, before.project)
+  const draft = reopened.requireStory('draft')
+  assert.deepEqual(draft.timeline, timeline)
+  assert.equal(draft.context?.story, 'First day')
+  assert.doesNotMatch(JSON.stringify(draft), /Arrival|Waving|Possibly/)
+  const review = await context.check(timeline, timeline, draft.context, true)
+  assert.ok(review)
+  await validateContext({ ...reopened.project, timeline }, review, sourceKey)
+  await assert.rejects(context.check(timeline, undefined, draft.context), /Missing reviewed context/)
+  reopened.switch(other)
+  assert.deepEqual(reopened.readObservations(other), ['Other notes'])
+  assert.equal(reopened.messages[0].text, 'Other conversation')
 })
 
 test('failed compaction keeps the transcript and never reports success', async () => {

@@ -66,7 +66,7 @@ const start = { ...route, prompt: z.string().trim().min(1) }
 // https://developers.openai.com/api/reference/resources/files/methods/create/
 // https://developers.openai.com/api/docs/guides/audio-understanding
 export const originalBytes = { video: 512_000_000, audio: 100 * 1024 ** 2 }
-// Base64 expansion alone must fit. The broker checks the full serialized request.
+// Preserve the inline video budget after base64 expansion.
 export const directVideoBytes = Math.floor((requestBytes * 3) / 4)
 export const originalAudioSeconds = 20 * 60
 export const originalTypes = {
@@ -160,7 +160,20 @@ export const mediaRequest = z.discriminatedUnion('kind', [
     kind: z.literal('sample'),
     video: z.string().regex(/^data:video\/mp4;base64,[A-Za-z0-9+/]+=*$/),
   }),
-])
+]).refine((data) => {
+  // Limit the sampled media itself independently of prompt and history size.
+  const frameBytes = (frames?: { image_url: string }[]) =>
+    frames?.reduce((size, frame) => size + frame.image_url.length, 0) ?? 0
+  if (data.kind === 'sample') return data.video.length <= requestBytes
+  if (data.kind === 'audio') return data.audio.length + frameBytes(data.frames) <= requestBytes
+  if (data.kind !== 'continue') return true
+  let size = 0
+  for (const { output } of data.outputs) {
+    if (typeof output === 'string') continue
+    size += frameBytes(output.frames) + (output.audio?.audio_url.length ?? 0)
+  }
+  return size <= requestBytes
+})
 export type VideoReadCall = z.infer<typeof videoReadCall>
 export type VideoReadOutput = z.infer<typeof readOutput>
 export type MediaRequest = z.infer<typeof mediaRequest>

@@ -3,7 +3,7 @@ import { editSchemas } from '../../../shared/edit'
 import { timelineSchema } from '../../../shared/edit/validation'
 import type { Store } from '../../../shared/store'
 import { estimateTokens, historyBudget, summarizeText } from '../dialogue'
-import { contextExceeded, requestBytes, requestMessages, type ModelContext } from './model-context'
+import { contextExceeded, requestMessages, type ModelContext } from './model-context'
 
 type ChatMessage = Record<string, unknown>
 type Dialogue = ReturnType<Store['beginTurn']>
@@ -109,7 +109,7 @@ function summaryTranscript(exchanges: ChatMessage[]) {
 // must never turn a recent correction into a pointer to a read_result page.
 export async function prepareChat(options: Options) {
   const { store, context, history, prompt, signal, complete } = options
-  const input = context.window === undefined ? undefined : context.window - context.output
+  const input = context.window === undefined ? undefined : context.window - (context.output ?? 0)
   let dialogue: Dialogue = []
   let actions = ''
   const messages: ChatMessage[] = []
@@ -189,12 +189,8 @@ export async function prepareChat(options: Options) {
       const request = body()
       const excess = input === undefined ? 0 : size(request) - input
       // Many small actions can exhaust the broker's message count long
-      // before the provider's context window or the byte limit.
-      if (
-        request.messages.length <= requestMessages &&
-        excess <= 0 &&
-        new TextEncoder().encode(JSON.stringify(request)).byteLength <= requestBytes - 4096
-      ) {
+      // before the provider's context window.
+      if (request.messages.length <= requestMessages && excess <= 0) {
         try {
           return await complete(request)
         } catch (error) {

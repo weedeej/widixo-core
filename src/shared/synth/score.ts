@@ -6,7 +6,8 @@ import type { ScoreOptions } from './arrangement'
 export const scoreSchema = z.strictObject({
   prompt: z.string().trim().max(musicPromptLimit).optional(),
   style: z.enum(styles).optional(),
-  duration: z.number().min(2).max(300).optional(),
+  duration: z.number().min(2).optional(),
+  meter: z.number().int().positive().optional(),
   bpm: z.number().int().min(60).max(180).optional(),
   key: z.enum([...keys, 'auto']).optional(),
   mode: z.enum(['major', 'minor', 'auto']).optional(),
@@ -23,13 +24,13 @@ export function scoreOptions(args: z.infer<typeof scoreSchema>, timelineDuration
 }
 
 export function finishScore(media: Media, options: ScoreOptions, analysis: Music) {
-  const { style, bpm, duration, seed, key, mode, intensity } = options
-  // Keep measured energy and transients but use the composer's exact 4/4 clock.
+  const { style, bpm, meter = 4, duration, seed, key, mode, intensity } = options
+  // Keep measured energy and transients but use the composer's exact beat grid.
   const beats: number[] = []
   for (let i = 0; (i * 60) / bpm < duration; i++) beats.push((i * 60) / bpm)
-  const downbeats = beats.filter((_, i) => i % 4 === 0)
-  media.music = { ...analysis, bpm, beats, downbeats, confidence: 1 }
+  const downbeats = beats.filter((_, i) => i % meter === 0)
+  media.music = { ...analysis, analysis: 'composer', bpm, meter, beats, downbeats, confidence: 1 }
   media.name = `${presets[style].name} · ${bpm} BPM · ${seed}.wav`
-  media.context = `Widixo instrumental · ${style} · ${duration}s · ${bpm} BPM · ${key} ${mode} · intensity ${intensity} · seed ${seed}`
+  media.context = `Widixo instrumental · ${style} · ${duration}s · ${bpm} BPM · ${meter} beats/bar · ${key} ${mode} · intensity ${intensity} · seed ${seed}`
   return { beats, downbeats }
 }

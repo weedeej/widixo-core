@@ -4,18 +4,21 @@ import { clipMediaIds, durationOf, type Timeline, type Project } from './model'
 import { audibleTracks, visibleTitles, visualSegments } from './edit/render-plan'
 
 // Guidance can reference sources. The underlying media and shot evidence stay in the project.
-const rule = z.string().trim().min(1).max(500)
-export const directionSchema = z.strictObject({
-  story: rule,
-  opening: rule,
-  rhythm: rule,
-  framing: rule,
-  motion: rule,
-  text: rule,
-  sound: rule,
-  ending: rule,
-  avoid: rule,
-})
+const rule = z.string().trim().max(500)
+const rules = (rule: z.ZodString) =>
+  z.strictObject({
+    story: rule,
+    opening: rule,
+    rhythm: rule,
+    framing: rule,
+    motion: rule,
+    text: rule,
+    sound: rule,
+    ending: rule,
+    avoid: rule,
+  })
+export const timelineDirectionSchema = rules(rule)
+export const directionSchema = rules(rule.min(1))
 export type Direction = z.infer<typeof directionSchema>
 export const fields = {
   story: 'Story & selection',
@@ -80,8 +83,30 @@ export const candid: CreativeTemplate = {
   },
 }
 
-// Old cuts only supply observable patterns. Unrecorded intent stays empty for
-// the editor to fill in, instead of attributing a story to an arrangement of clips.
+const keys = directionSchema.keyof().options
+
+export function missingDirection(direction: Partial<Direction>) {
+  return keys.filter((key) => !direction[key]?.trim())
+}
+
+export function templateDirection(
+  timeline: Pick<Timeline, 'direction'>,
+  supplied: Partial<Direction> = {},
+): Direction {
+  const draft = { ...timeline.direction, ...supplied }
+  return Object.fromEntries(keys.map((key) => [key, draft[key] ?? ''])) as Direction
+}
+
+export function requireDirection(direction: Partial<Direction>): Direction {
+  const missing = missingDirection(direction)
+  if (missing.length)
+    throw new Error(
+      'Ask for the missing creative decisions: ' + missing.map((key) => fields[key]).join(', ') + '.',
+    )
+  return directionSchema.parse(direction)
+}
+
+// Observations are suggestions only. Never use these to fill a template automatically.
 export function captureDirection(timeline: Timeline): Direction {
   if (timeline.direction) return { ...timeline.direction }
   const segments = visualSegments(timeline, 0, durationOf(timeline))

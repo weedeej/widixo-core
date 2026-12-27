@@ -98,11 +98,6 @@ export function parseReferences(
       throw new Error('A mention changed or is unavailable. Remove it and choose it again.')
     }
   }
-  if (refs.length > 24) throw new Error('Use up to 24 mentions in one message.')
-  if (refs.filter((r) => r.kind === 'skill').length > 5)
-    throw new Error('Use up to 5 skills in one message.')
-  if (refs.filter((r) => r.kind === 'server').length > 4)
-    throw new Error('Use up to 4 MCP servers in one message.')
   return refs
 }
 

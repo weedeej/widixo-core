@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { EditorView } from './bridge'
 import {
   assertReusable,
-  captureDirection,
+  templateDirection,
   captureLibraries,
   directionSchema,
   requiredLibrariesSchema,
@@ -56,7 +56,7 @@ export const editorTools: ToolCatalog = {
   }),
   generate_music: {
     description:
-      'Compose a local instrumental WAV in Media. Optional prompt for genre, mood, pace, BPM or harmony. Key and mode default to auto. Explicit controls override the prompt. Use add_audio_track with the returned mediaId.',
+      'Compose a local instrumental WAV in Media. Pass the music description as prompt. Use musical judgment to translate the mood and scene into style, bpm, meter (beats per bar), key, mode and intensity. Preserve explicit user settings, including zero intensity. Controls override prompt cues. Key and mode default to auto. Use add_audio_track with the returned mediaId.',
     schema: scoreSchema,
   },
   analyze_music: tool(
@@ -81,8 +81,8 @@ export const editorTools: ToolCatalog = {
   search_templates: tool('Find creative templates by name.', { query: name }),
   inspect_template: tool('Read the creative rules of a saved template.', { templateId: id }),
   save_template: tool(
-    'Save the current cut’s reusable creative decisions as a new template when requested. Supply only the name.',
-    { name },
+    'Save the current cut’s reusable creative decisions as a new template when requested. Include only supplied decisions. Ask about missing choices.',
+    { name, direction: directionSchema.partial().optional() },
   ),
   rename_project: tool('Rename the current project on user request.', { name }),
   show_editor: tool(
@@ -100,14 +100,14 @@ for (const [key, schema] of Object.entries(editSchemas)) {
   editorTools[key] = { schema, description: (editTools as Record<string, string>)[key] }
 }
 // Desktop and its paired clients opt in. The standalone browser keeps the
-// original capture-only tool and never advertises the host's library support.
+// shared save tool and never advertises the host's library support.
 export const templateTools: ToolCatalog = {
   ...graphicsTools,
   save_template: tool(
-    'Create a reusable template on request. Supply all nine direction fields to author it from scratch, or omit direction to capture this cut. Include required libraries by npm name and exact version. Omit requiredLibraries to inherit the cut’s pins, or use [] for none.',
+    'Create a reusable template on request. Include supplied decisions or use recorded direction. Ask about missing choices. Include required libraries by npm name and exact version. Omit requiredLibraries to inherit the cut’s pins, or use [] for none.',
     {
       name,
-      direction: directionSchema.optional(),
+      direction: directionSchema.partial().optional(),
       requiredLibraries: requiredLibrariesSchema.optional(),
     },
   ),
@@ -280,7 +280,7 @@ export async function executeEditorTool(
     case 'save_template': {
       if (!a.direction && !project.timeline.clips.length)
         throw new Error('Choose a cut with clips to save.')
-      const direction: Direction = a.direction ?? captureDirection(project.timeline)
+      const direction = templateDirection(project.timeline, a.direction)
       if (production.active) assertReusable(project, [a.name, ...Object.values(direction)])
       const templateId = store.saveDirection({
         name: a.name,

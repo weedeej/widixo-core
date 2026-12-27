@@ -14,7 +14,8 @@ import {
 } from 'lucide-react'
 import { asset } from '../shared/bridge'
 import {
-  captureDirection,
+  templateDirection,
+  missingDirection,
   captureLibraries,
   candid,
   fields,
@@ -49,20 +50,41 @@ export function StoryLink() {
   )
 }
 
-function Rules({ value, change }: { value: Direction; change?: (d: Direction) => void }) {
+function Rules({
+  value,
+  change,
+  suggestions,
+}: {
+  value: Direction
+  change?: (d: Direction) => void
+  suggestions?: Direction
+}) {
+  const unanswered = missingDirection(value)
+  const unavailable = suggestions && missingDirection(suggestions)
   return (
     <div className="direction-rules">
       {(Object.keys(fields) as (keyof Direction)[]).map((key) =>
         change ? (
-          <label className="field" key={key}>
-            {fields[key]}
-            <textarea
-              maxLength={500}
-              rows={3}
-              value={value[key]}
-              onChange={(e) => change({ ...value, [key]: e.target.value })}
-            />
-          </label>
+          <div key={key}>
+            <label className="field">
+              {fields[key]}
+              <textarea
+                required
+                maxLength={500}
+                rows={3}
+                value={value[key]}
+                onChange={(e) => change({ ...value, [key]: e.target.value })}
+              />
+            </label>
+            {suggestions && unanswered.includes(key) && !unavailable?.includes(key) && (
+              <>
+                <p>{suggestions[key]}</p>
+                <button className="btn" onClick={() => change({ ...value, [key]: suggestions[key] })}>
+                  Use suggestion
+                </button>
+              </>
+            )}
+          </div>
         ) : (
           <div key={key}>
             <strong>{fields[key]}</strong>
@@ -154,13 +176,17 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
   const [suggesting, suggest] = useState(false)
   const [confirm, remove] = useState(false)
   const [name, setName] = useState(t?.name ?? '')
-  const [direction, change] = useState(() => t?.direction ?? captureDirection(project.timeline))
+  const [initialDirection] = useState(() => templateDirection(t ?? project.timeline))
+  const [direction, change] = useState(initialDirection)
+  const [suggestions, setSuggestions] = useState<Direction>()
+  const incomplete = missingDirection(direction).length > 0
   const { catalog } = useCatalog()
   const libraries = cloud ? undefined : catalog.libraries
   const [requirements, setRequirements] = useState(() =>
     t ? (t.requiredLibraries ?? []) : captureLibraries(project),
   )
   const invalidRequirements = !!libraries && !requiredLibrariesSchema.safeParse(requirements).success
+  const cannotSave = !name.trim() || invalidRequirements || incomplete || suggesting || !!progress
   const unmet = unmetLibraries(requirements, libraries ?? [])
   const [instructions, setInstructions] = useState('')
   const available = project.media.filter((m) => !missing.includes(m.id))
@@ -195,12 +221,11 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
           />
         </label>
         <p>
-          {!t && !project.timeline.direction
-            ? 'These suggestions use measurable patterns in the cut. Add the story choices you want to keep. '
-            : ''}
           {libraries
             ? 'The name, rules and required libraries are shared across projects.'
-            : 'Only these rules and the name are shared across projects.'}
+            : 'Only these rules and the name are shared across projects.'}{' '}
+          Rules can name a soundtrack or beat or include a YouTube link. Reuse original media only when
+          projects share a media library. Check the selected sources in the new project.
         </p>
         {libraries && (
           <LibraryRequirements libraries={libraries} value={requirements} change={setRequirements} />
@@ -209,7 +234,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
           <div className="actions wrap">
             <button
               className="btn"
-              disabled={!!progress || suggesting}
+              disabled={!!progress || suggesting || !incomplete}
               onClick={async () => {
                 if (!provider.connected) {
                   notify(
@@ -221,7 +246,7 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
                 }
                 suggest(true)
                 const suggested = await run('suggest_direction')
-                if (suggested) change(suggested)
+                if (suggested) setSuggestions(suggested)
                 suggest(false)
               }}
             >
@@ -237,33 +262,26 @@ export function Creative({ template: t }: { template?: CreativeTemplate }) {
                 Stop
               </button>
             ) : (
-              <button className="btn" onClick={() => change(captureDirection(project.timeline))}>
+              <button
+                className="btn"
+                onClick={() => {
+                  change(initialDirection)
+                  setSuggestions(undefined)
+                }}
+              >
                 Reset rules
               </button>
             )}
           </div>
         )}
-        <Rules value={direction} change={suggesting ? undefined : change} />
+        <Rules value={direction} change={change} suggestions={suggestions} />
         <div className="actions end wrap">
           {canWrite && (
-            <button
-              className="btn"
-              disabled={!name.trim() || invalidRequirements || !!progress}
-              onClick={() => save(true)}
-            >
+            <button className="btn" disabled={cannotSave} onClick={() => save(true)}>
               Save a copy
             </button>
           )}
-          <button
-            className="primary"
-            disabled={
-              !name.trim() ||
-              invalidRequirements ||
-              Object.values(direction).some((v) => !v.trim()) ||
-              !!progress
-            }
-            onClick={() => save(false)}
-          >
+          <button className="primary" disabled={cannotSave} onClick={() => save(false)}>
             <Check />
             {canWrite ? 'Update template' : t ? 'Save a copy' : 'Save creative template'}
           </button>
@@ -465,6 +483,7 @@ export function Storyboard() {
   const observations = useMemo(() => {
     const byShot = new Map<string, ShotEvidence[]>()
     for (const note of context?.evidence ?? []) {
+      if (!note.observation) continue
       const notes = byShot.get(note.clipId)
       if (notes) notes.push(note)
       else byShot.set(note.clipId, [note])

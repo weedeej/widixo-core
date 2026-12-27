@@ -2,12 +2,113 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { test } from 'node:test'
-import { executeHttpRequest } from './http-request'
+import { MediaReplacement } from '../main/assistant/media-replacement'
+import { executeHttpRequest, executeWithPublicAddress, HttpRequestGuard } from './http-request'
 
 const request = { method: 'GET', url: 'https://example.org/status' }
 const approve = async () => true
 const noReview = async () => assert.fail('An invalid request reached approval')
 const noSend = async () => assert.fail('A request left the editor')
+
+test('user HTTP challenges resume with new origin approvals and guarded read retries', async (t) => {
+  const guard = new HttpRequestGuard()
+  const links = new MediaReplacement()
+  const approved: (string | undefined)[] = []
+  const addresses = ['https://other.example/private', 'https://public.example/ok']
+  const responses = [
+    new Response('private', { status: 401 }),
+    new Response('private', { status: 403, headers: { 'WWW-Authenticate': 'Basic' } }),
+    new Response('', { status: 503 }),
+    new Response('public'),
+  ]
+  const result = await executeWithPublicAddress(
+    guard,
+    request,
+    (args) =>
+      executeHttpRequest(
+        args,
+        t.signal,
+        async (action) => {
+          approved.push(action.httpOrigin)
+          return true
+        },
+        async () => responses.shift()!,
+      ),
+    (url, run) =>
+      links.run(
+        url,
+        run,
+        t.signal,
+        (event) => {
+          if (event.type !== 'progress' || !event.value?.mediaLink) return
+          const { kind, id } = event.value.mediaLink
+          assert.equal(kind, 'web')
+          links.answer({ id, url: addresses.shift() })
+        },
+        'web',
+      ),
+  )
+  assert.equal((result.data as { body: string }).body, 'public')
+  assert.deepEqual(approved, [
+    'https://example.org',
+    'https://other.example',
+    'https://public.example',
+    'https://public.example',
+  ])
+  await assert.rejects(executeWithPublicAddress(guard, request, noSend), /repeated/)
+  await assert.rejects(
+    executeWithPublicAddress(guard, { ...request, url: 'https://other.example/private' }, noSend),
+    /repeated/,
+  )
+})
+
+test('embedded credentials never reach approval and the replacement preserves the requested action', async (t) => {
+  const links = new MediaReplacement()
+  const url = 'https://public.example/action'
+  const action = { method: 'POST', body: 'create' }
+  const sent: unknown[] = []
+  await executeWithPublicAddress(
+    new HttpRequestGuard(),
+    { ...action, url: 'https://user:pass@example.org/action' },
+    async (args) => {
+      sent.push(args)
+      return { data: { ok: true } }
+    },
+    (value, run) =>
+      links.run(
+        value,
+        run,
+        t.signal,
+        (event) => {
+          if (event.type === 'progress' && event.value?.mediaLink)
+            links.answer({ id: event.value.mediaLink.id, url })
+        },
+        'web',
+      ),
+  )
+  assert.deepEqual(sent, [{ ...action, url }])
+})
+
+test('tool challenges, ordinary denials, query validation and network failures keep their HTTP outcomes', async (t) => {
+  const run = (status: number, user = true, url = request.url) =>
+    executeWithPublicAddress(
+      new HttpRequestGuard(),
+      { ...request, url },
+      (args) =>
+        executeHttpRequest(args, t.signal, approve, async () => {
+          if (!status) throw new TypeError('Failed to fetch')
+          return new Response('rejected', { status })
+        }),
+      user
+        ? (value, send) => new MediaReplacement().run(value, send, t.signal, () => assert.fail(), 'web')
+        : undefined,
+    )
+  assert.equal(((await run(401, false)).data as { status: number }).status, 401)
+  assert.equal(((await run(403)).data as { status: number }).status, 403)
+  await assert.rejects(run(0), /Could not read/)
+  for (const key of ['key', 'signature'])
+    await assert.rejects(run(401, true, request.url + '?' + key + '=x'), /without credentials/)
+})
 
 test('remembered approval covers only the displayed origin across paths, queries, payloads and methods', async (t) => {
   async function review(url: string, method = 'GET') {

@@ -6,21 +6,34 @@ const block = 12288
 
 function header(frames: number) {
   const bytes = frames * 4 // stereo, 16 bits per sample
-  const wav = new Uint8Array(44)
+  const large = bytes + 36 > 0xffffffff
+  const wav = new Uint8Array(large ? 80 : 44)
+  if (!Number.isSafeInteger(bytes + wav.length) || frames <= 0)
+    throw new RangeError('The requested duration cannot be represented as a WAV file.')
   const view = new DataView(wav.buffer)
   const encoder = new TextEncoder()
-  wav.set(encoder.encode('RIFF'))
-  view.setUint32(4, 36 + bytes, true)
-  wav.set(encoder.encode('WAVEfmt '), 8)
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 2, true)
-  view.setUint32(24, rate, true)
-  view.setUint32(28, 4 * rate, true)
-  view.setUint16(32, 4, true)
-  view.setUint16(34, 16, true)
-  wav.set(encoder.encode('data'), 36)
-  view.setUint32(40, bytes, true)
+  wav.set(encoder.encode(large ? 'RF64' : 'RIFF'))
+  view.setUint32(4, large ? 0xffffffff : 36 + bytes, true)
+  wav.set(encoder.encode('WAVE'), 8)
+  if (large) {
+    // RF64 stores the true sizes in ds64 before fmt, with no extra table entries.
+    wav.set(encoder.encode('ds64'), 12)
+    view.setUint32(16, 28, true)
+    view.setBigUint64(20, BigInt(bytes + wav.length - 8), true)
+    view.setBigUint64(28, BigInt(bytes), true)
+    view.setBigUint64(36, BigInt(frames), true)
+  }
+  const fmt = wav.length - 32
+  wav.set(encoder.encode('fmt '), fmt)
+  view.setUint32(fmt + 4, 16, true)
+  view.setUint16(fmt + 8, 1, true)
+  view.setUint16(fmt + 10, 2, true)
+  view.setUint32(fmt + 12, rate, true)
+  view.setUint32(fmt + 16, 4 * rate, true)
+  view.setUint16(fmt + 20, 4, true)
+  view.setUint16(fmt + 22, 16, true)
+  wav.set(encoder.encode('data'), fmt + 24)
+  view.setUint32(fmt + 28, large ? 0xffffffff : bytes, true)
   return wav
 }
 
@@ -151,10 +164,11 @@ export async function renderWav(
   }
   report(0)
   const frames = Math.round(options.duration * rate)
+  await write(header(frames))
+  signal.throwIfAborted()
   const parts = await prepare(arrange(options), options, signal, (p) => report(p * 0.2))
   signal.throwIfAborted()
   const render = mix(parts, options, frames)
-  await write(header(frames))
   for (let start = 0; start < frames; start += block) {
     signal.throwIfAborted()
     await write(render(start))

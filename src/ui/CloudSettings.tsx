@@ -426,9 +426,13 @@ function ProviderForm({
   const [vision, allowVideo] = useState(info.vision)
   const [audio, allowAudio] = useState(!!info.audio)
   const [originals, allowOriginals] = useState(!!info.originals)
-  const baseUrl = URL.canParse(url) ? new URL(url).href.replace(/\/+$/, '') : ''
-  const available = originalMedia(baseUrl, model.trim(), true, true)
-  const allowed = originalMedia(baseUrl, model.trim(), vision, audio)
+  const allMedia = vision && audio && originals
+  const partial = !allMedia && (vision || audio || originals)
+  function shareMedia(enabled: boolean) {
+    allowVideo(enabled)
+    allowAudio(enabled)
+    allowOriginals(enabled)
+  }
   const retain = !!info.id && !newDestination
   const form = useRef<HTMLFormElement>(null)
   const locked = busy || !!progress
@@ -454,7 +458,7 @@ function ProviderForm({
         model: modelId,
         vision,
         audio,
-        originals: !!allowed && originals,
+        originals,
       })
       close()
     } catch (e) {
@@ -479,9 +483,7 @@ function ProviderForm({
               setUrl(next)
               changeDestination(true)
               if (form.current) clearSecrets(form.current)
-              allowVideo(false)
-              allowAudio(false)
-              allowOriginals(false)
+              shareMedia(false)
               if (preset) resetPreset((value) => value + 1)
               setModel('')
               invalidate()
@@ -526,48 +528,24 @@ function ProviderForm({
             <label className="media-sharing">
               <input
                 type="checkbox"
-                name="vision"
-                checked={vision}
-                onChange={(e) => {
-                  allowVideo(e.target.checked)
-                  allowOriginals(false)
+                name="media"
+                ref={(input) => {
+                  if (input) input.indeterminate = partial
                 }}
+                checked={allMedia}
+                onChange={(e) => shareMedia(e.target.checked)}
               />
-              Allow video analysis
+              {partial &&
+                `Sharing is limited to ${[
+                  vision && 'video analysis',
+                  audio && 'audio analysis',
+                  originals && 'original uploads when supported',
+                ]
+                  .filter(Boolean)
+                  .join(' and ')}. `}
+              Allow video and audio analysis and uploads of original video and audio files when supported
+              by the default model
             </label>
-            <label className="media-sharing">
-              <input
-                type="checkbox"
-                name="audio"
-                checked={audio}
-                onChange={(e) => {
-                  allowAudio(e.target.checked)
-                  allowOriginals(false)
-                }}
-              />
-              Allow audio analysis
-            </label>
-            {available && (
-              <label
-                className="media-sharing"
-                title={
-                  allowed
-                    ? undefined
-                    : available === 'video'
-                      ? 'Enable video and audio analysis to upload original videos.'
-                      : 'Enable audio analysis to upload original files.'
-                }
-              >
-                <input
-                  type="checkbox"
-                  name="originals"
-                  disabled={!allowed}
-                  checked={!!allowed && originals}
-                  onChange={(e) => allowOriginals(e.target.checked)}
-                />
-                Allow uploads of original {allowed ?? available} files for this model when supported
-              </label>
-            )}
           </div>
           <p>
             Widixo sends your credentials to this provider and encrypts them on the server for your
@@ -603,11 +581,11 @@ export function CloudPrivacy() {
       <p>
         Assistant requests can include prompts, selected skill instructions, recent messages, project and
         file names, notes, analysis, timeline information and tool results. Delegated work sends
-        additional requests to the same model. Video analysis can share images and silent clips. Audio
-        analysis can share sound excerpts. With separate permission for the default model, Widixo can
-        send entire files to this provider, including metadata and audio, even for a short selection.
-        Original videos require both video and audio analysis. Changing the default model clears
-        permission to upload originals.
+        additional requests to the same model. Media sharing can send images, silent clips and audio
+        excerpts. When supported, the default model can also receive entire video and audio files,
+        including metadata and sound, even for a short selection. A mixed checkbox keeps the listed
+        permissions until you change them. Changing the default model clears permission to upload
+        originals.
       </p>
       <p>Your provider’s pricing and data policies apply to these requests.</p>
       <h4>API key and headers</h4>

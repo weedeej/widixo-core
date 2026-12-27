@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { directionSchema, requiredLibrariesSchema } from '../direction'
+import { timelineDirectionSchema, requiredLibrariesSchema } from '../direction'
 import { trackIdOf, tracksOf, type Clip, type Project, type Timeline } from '../model'
 import { epsilon, sourceTime } from './timing'
 
@@ -106,7 +106,7 @@ export const timelineSchema = canvas.extend({
   beatTrackId: trackId.optional(),
   clips: z.array(clip),
   renderer: z.enum(['quick', 'production']).optional(),
-  direction: directionSchema.optional(),
+  direction: timelineDirectionSchema.optional(),
   requiredLibraries: requiredLibrariesSchema.optional(),
 })
 

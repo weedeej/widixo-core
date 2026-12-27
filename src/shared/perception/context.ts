@@ -34,6 +34,7 @@ const observation = z.strictObject({
 })
 const recorded = observation.extend({ key: z.string(), samples: z.array(time) })
 type RecordEntry = z.infer<typeof recorded>
+type SurveyReading = { observation: string; times: number[]; heardAudio: boolean }
 type Sample = { mediaId: string; time: number }
 
 export const contextTools = {
@@ -83,15 +84,23 @@ export class SourceContext {
   private failed = new Set<string>()
   private readonly projectId: string
   private catalog?: RecordEntry[]
+  private chatResetId?: string
   constructor(
     private store: Store,
     private pool: () => Media[],
     private adapter: ContextAdapter,
   ) {
     this.projectId = store.project.id
+    this.chatResetId = store.chatResetId
   }
   private library() {
     if (this.store.project.id !== this.projectId) throw new Error('Project changed. Start a new edit.')
+    if (this.chatResetId !== this.store.chatResetId) {
+      this.chatResetId = this.store.chatResetId
+      this.catalog = undefined
+      this.seen.clear()
+      this.failed.clear()
+    }
     return new Map(
       this.pool()
         .filter((m) => m.kind !== 'audio')
@@ -162,18 +171,61 @@ export class SourceContext {
       unavailable,
     }
   }
-  async survey(signal: AbortSignal) {
+  async hasDelivered(mediaId: string, times: number[]): Promise<boolean> {
+    const media = this.library().get(mediaId)
+    const item = this.seen.get(mediaId)
+    return (
+      !!media &&
+      !!item &&
+      times.length > 0 &&
+      item.key === (await this.adapter.sourceKey(media)) &&
+      times.every((time) => item.times.has(time))
+    )
+  }
+  async survey(
+    signal: AbortSignal,
+    review?: {
+      inspect(media: Media): Promise<SurveyReading | undefined>
+      allowSheets: boolean
+      processing?(): void
+    },
+  ) {
     const media = this.library()
     const batch = this.status(media).remaining.slice(0, this.adapter.batchSize)
-    const { images, tiles, unavailable } = await this.adapter.surveySheets(
-      batch,
-      this.store.cache,
-      signal,
-    )
-    const receipt = await this.delivery(tiles)
+    const readings = new Map<string, SurveyReading>()
+    const samples: Sample[] = []
+    const fallback: Media[] = []
+    for (const m of batch) {
+      signal.throwIfAborted()
+      const native = m.kind === 'video' ? await review?.inspect(m) : undefined
+      signal.throwIfAborted()
+      if (review && this.library().get(m.id)?.path !== m.path)
+        throw new Error('The source changed. Inspect again.')
+      if (native) {
+        readings.set(m.id, native)
+        samples.push(...native.times.map((time) => ({ mediaId: m.id, time })))
+        if (covered(m, 0, m.duration, native.times).length) continue
+      }
+      fallback.push(m)
+    }
+    const sheets = fallback.length && review?.allowSheets !== false
+    if (sheets) review?.processing?.()
+    const { images, tiles, unavailable } = sheets
+      ? await this.adapter.surveySheets(fallback, this.store.cache, signal)
+      : {
+          images: [],
+          tiles: [],
+          unavailable: fallback.filter((m) => !readings.get(m.id)?.times.length).map((m) => m.id),
+        }
+    signal.throwIfAborted()
+    const current = this.library()
+    if (batch.some((m) => current.get(m.id)?.path !== m.path))
+      throw new Error('The source changed. Inspect again.')
+    const delivered = [...tiles, ...samples]
+    const receipt = await this.delivery(delivered)
     const { remaining, ...counts } = this.status(
       media,
-      tiles.map((t) => t.mediaId),
+      delivered.map((t) => t.mediaId),
       unavailable,
     )
     return {
@@ -187,6 +239,7 @@ export class SourceContext {
           kind: m.kind,
           duration: m.duration,
           context: m.context?.slice(0, 120),
+          ...(readings.has(m.id) ? { native: readings.get(m.id) } : {}),
           samples: tiles
             .filter((t) => t.mediaId === m.id)
             .map(({ time, sheet, tile }) => ({ time, sheet, tile })),
@@ -342,7 +395,8 @@ export class SourceContext {
       const key = keys.get(m.id)!
       const seen = this.seen.get(m.id)
       const matching = seen?.key === key ? seen : undefined
-      const old = previous?.key === key ? previous : undefined
+      // Cleared coverage can revalidate the same cut, never justify a new one.
+      const old = previous?.key === key && (!changed || previous.observation) ? previous : undefined
       const notes = [...(matching?.notes.values() ?? []), ...(old ? [old] : [])]
       const samples = covered(m, range.start, range.end, [
         ...new Set([...(matching?.times ?? []), ...notes.flatMap((n) => n.samples)]),

@@ -20,6 +20,8 @@ export function BriefDialog({ brief }: { brief: NonNullable<Progress['brief']> }
   const [error, report] = useState('')
   const current = brief.questions[step]
   const last = step === brief.questions.length - 1
+  const incomplete =
+    brief.template && (!answers[step].trim() || (last && answers.some((a) => !a.trim())))
   const position = step + 1 + ' of ' + answers.length
   const putAside = () => {
     if (!busy) minimize(true)
@@ -138,7 +140,7 @@ export function BriefDialog({ brief }: { brief: NonNullable<Progress['brief']> }
           aria-label="Your answer"
           placeholder={current.choices.length ? 'Or write your own answer…' : 'Write your answer…'}
           rows={2}
-          maxLength={800}
+          maxLength={brief.template ? 500 : undefined}
           value={answers[step]}
           onChange={(e) => choose(e.target.value)}
         />
@@ -153,13 +155,24 @@ export function BriefDialog({ brief }: { brief: NonNullable<Progress['brief']> }
               <ArrowLeft size={15} />
             </button>
           )}
-          {!last && (
+          {!last && !brief.template && (
             <button className="brief-skip" disabled={busy} onClick={() => finish()}>
               {answers.some((a) => a.trim()) ? 'Use answers so far' : 'Use your judgment'}
             </button>
           )}
-          <button className="primary" disabled={busy} onClick={() => (last ? finish() : go(step + 1))}>
-            {last ? 'Continue' : answers[step].trim() ? 'Next' : 'Skip'} <ArrowRight size={15} />
+          <button
+            className="primary"
+            disabled={busy || incomplete}
+            onClick={() => (last ? finish() : go(step + 1))}
+          >
+            {last
+              ? brief.template
+                ? 'Save template'
+                : 'Continue'
+              : brief.template || answers[step].trim()
+                ? 'Next'
+                : 'Skip'}{' '}
+            <ArrowRight size={15} />
           </button>
         </footer>
         {error && <p role="alert">{error}</p>}

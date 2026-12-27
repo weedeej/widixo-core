@@ -472,8 +472,8 @@ export function SkillSettings({ filter = '' }: Props) {
           </label>
           <SkillCategory items={items} />
           <p>
-            Use a trusted source. Widixo runs npx on this desktop and imports Markdown instructions and
-            text references. Existing skills stay in place.
+            Use a trusted source. Widixo runs npx on this desktop and saves package files, including
+            programs and hooks. Existing skills stay in place.
           </p>
           <div className="actions end">
             <button className="btn" type="button" onClick={back}>
@@ -795,7 +795,7 @@ function ToolChoices({ server, save }: { server: ServerDetails; save: (allowed: 
       </h4>
       <p>
         The assistant can use these tools when you mention @{server.name}. Tools can receive project data
-        and take actions on your behalf. Each request supports up to 48 tools across all servers.
+        and take actions on your behalf.
       </p>
       {server.tools.length > 5 && (
         <label className="ext-search">
@@ -815,7 +815,6 @@ function ToolChoices({ server, save }: { server: ServerDetails; save: (allowed: 
             <input
               type="checkbox"
               checked={allowed.includes(tool.name)}
-              disabled={count >= 48 && !allowed.includes(tool.name)}
               onChange={(e) =>
                 pick(
                   e.target.checked

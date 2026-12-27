@@ -26,7 +26,7 @@ export interface ApiTools {
   allowSheets: boolean
   inspect?: (
     media: Media,
-    range: { sourceIn: number; duration: number },
+    range: Parameters<typeof inspectNative>[2],
     audioOnly: boolean,
   ) => ReturnType<typeof inspectNative>
   processing?: () => void
@@ -49,18 +49,18 @@ export const catalog: ToolCatalog = {
   survey_sources: {
     ...contextTools.survey_sources,
     description:
-      'See the next five unexamined visual sources. Each sheet number corresponds to one image. Repeat until remaining is zero before a new film.',
+      'Review the next five unexamined visual sources using native observations and supplementary sheets. Each sheet number corresponds to one image. Repeat until remaining is zero before a new film.',
   },
   inspect_ranges: {
     description:
-      'Inspect one video interval and its lead-in and follow-through in original source seconds. Each sheet number corresponds to one image. Use shorter ranges for large sources.',
+      'Inspect one video interval in source seconds. Prefer permitted native analysis and fill coverage gaps with available sheets. Each sheet number corresponds to one image. Use shorter ranges for large sources.',
     schema: contextTools.inspect_ranges.schema.extend({
       ranges: contextTools.inspect_ranges.schema.shape.ranges.max(1),
     }),
   },
   inspect_audio: {
     description:
-      'Listen to this audio or video excerpt, including dialogue and background sounds. Use original source seconds.',
+      'Listen to music, dialogue and background sounds in an excerpt in original source seconds. Use music_map for the full recording beat grid.',
     schema: contextTools.inspect_ranges.schema.shape.ranges.element,
   },
   render_preview: tool('Render a preview on this device. Optional start time and duration in seconds.', {
@@ -82,6 +82,21 @@ export function dynamicTools(extractOnly = false) {
   return toolDefinitions(catalog, extractOnly)
 }
 
+// The account bridge currently forwards sanitized messages without HTTP status
+// fields. Only recover known transport failures. Keep access and quota errors visible.
+function transientSurveyFailure(error: unknown) {
+  if (!(error instanceof Error) || error.name === 'AbortError') return false
+  return (
+    error.name === 'TimeoutError' ||
+    /^(?:failed to fetch|fetch failed|network error|networkerror when attempting to fetch resource|load failed)\.?$/i.test(
+      error.message,
+    ) ||
+    /^(?:The provider timed out|Could not get a response from the selected provider|Could not reach Widixo Web|The provider could not analyze this sample|The provider declined this request \(HTTP 5\d\d\))\./.test(
+      error.message,
+    )
+  )
+}
+
 export async function inspectSample(
   tools: ApiTools,
   key: string,
@@ -90,6 +105,25 @@ export async function inspectSample(
   progress: (fraction: number) => void,
 ): Promise<Result | undefined> {
   if (!tools.context || !tools.inspect) throw new Error('This action requires a media assistant.')
+  if (key === 'survey_sources') {
+    const inspect = tools.inspect
+    return tools.context.survey(signal, {
+      allowSheets: tools.allowSheets,
+      processing: tools.processing,
+      async inspect(media) {
+        const limit = contextTools.inspect_ranges.schema.shape.ranges.element.shape.duration.maxValue!
+        const duration = Math.min(media.duration, limit)
+        if (!(duration > 0)) return
+        try {
+          return await inspect(media, { sourceIn: (media.duration - duration) / 2, duration }, false)
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!transientSurveyFailure(error)) throw error
+          return undefined
+        }
+      },
+    })
+  }
   const audioOnly = key === 'inspect_audio'
   const { mediaId, sourceIn, duration } = audioOnly ? args : args.ranges[0]
   const media = tools.media(mediaId)
@@ -116,6 +150,7 @@ export async function inspectSample(
       return { data, ...receipt }
     // A sparse read can answer a question without covering a whole shot.
     // Supply deterministic evidence for the gaps before allowing placement.
+    tools.processing?.()
     const inspected = await tools.context.inspect(contextTools.inspect_ranges.schema.parse(args), signal)
     return {
       images: inspected.images,
@@ -130,12 +165,12 @@ export async function inspectSample(
     throw new Error('This provider could not inspect the requested video interval.')
   tools.processing?.()
   if (audioOnly) {
-    const music = await tools.execute({ tool: 'analyze_music', args: { mediaId } }, signal, progress)
+    const music = await tools.execute({ tool: 'music_map', args: { mediaId } }, signal, progress)
     return {
       data: {
         mediaId,
         music: music.data,
-        note: 'Native listening unavailable. These measurements describe musical timing for the source.',
+        note: 'Native listening unavailable. Local analysis mapped the full recording. Request music_map windows for detailed timing.',
       },
     }
   }

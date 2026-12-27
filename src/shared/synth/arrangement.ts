@@ -4,6 +4,7 @@ export type ScoreOptions = {
   style: (typeof styles)[number]
   duration: number
   bpm: number
+  meter?: number
   key: (typeof keys)[number]
   mode: 'major' | 'minor'
   intensity: number
@@ -198,7 +199,7 @@ const hooks: Line[] = [
 
 const inOctave = (midi: number, low: number) => low + ((((midi - low) % 12) + 12) % 12)
 
-export function arrange({ bpm, style, duration, intensity, mode, key, seed }: ScoreOptions) {
+export function arrange({ bpm, meter = 4, style, duration, intensity, mode, key, seed }: ScoreOptions) {
   const rng = random(seed)
   const beat = 60 / bpm
   const step = beat / 4
@@ -218,8 +219,9 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
   // Resolve on a strong beat with at least a beat for the tail, even for a
   // fractional last bar. Very short cues get a two-chord sting.
   const beats = duration / beat
-  const cadence = beats < 5 ? Math.max(1, Math.floor(beats - 0.95)) : Math.floor((beats - 1) / 2) * 2
-  const bars = Math.ceil(cadence / 4)
+  const last = Math.max(1, Math.floor(beats - 0.95))
+  const cadence = meter === 4 && beats >= 5 ? Math.floor((beats - 1) / 2) * 2 : last
+  const bars = Math.ceil(cadence / meter)
 
   for (let bar = 0; bar <= bars; bar++) {
     const final = bar === bars
@@ -248,8 +250,15 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
     }
     keyboard.sort((a, b) => a - b)
     const upper = chord.map((n) => inOctave(n, 59)).sort((a, b) => a - b)
-    const at = (final ? cadence : bar * 4) * beat
-    const count = final ? (duration - at) / step : Math.min(16, (cadence - bar * 4) * 4)
+    const at = (final ? cadence : bar * meter) * beat
+    const count = final ? (duration - at) / step : Math.min(meter, cadence - bar * meter) * 4
+    // Repeat the existing sixteen-step motifs across longer bars. The bar
+    // boundary resets each motif, with play clipping any unfinished notes.
+    function* motif(pattern: number[][]) {
+      for (let offset = 0; offset < count; offset += 16) {
+        for (const [s, ...rest] of pattern) yield [offset + s, ...rest]
+      }
+    }
     function play(voice: Voice, s: number, gain: number, pan = 0, note = 0, length = 0, delay = 0) {
       if (s >= count) return
       const time = at + s * step + (s % 2 === 1 ? swing : 0) + delay
@@ -284,9 +293,13 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
       })
     }
     const pulse = (0.59 + 0.37 * energy) * (mellow ? 0.88 : 1)
-    play('kick', 0, pulse)
-    if (i === 0 || final) play('crash', 0, (mellow ? 0.041 : 0.105) * energy, -0.38)
+    const downbeat = !final || cadence % meter === 0
+    play('kick', 0, downbeat ? pulse : pulse * 0.75)
+    if (downbeat && (i === 0 || final)) play('crash', 0, (mellow ? 0.041 : 0.105) * energy, -0.38)
     if (final) {
+      // A fractional tail may cross one more bar line after the tonic lands.
+      const nextBar = meter - (cadence % meter)
+      play('kick', nextBar * 4, pulse)
       play('bass', 0, 0.34, 0, bass, count * 0.6)
       strum('keys', keyboard, 0, count * 0.58, 0.137, 0.64)
       strum('pad', upper, 0, count * 0.52, film ? 0.095 : 0.057, 0.85)
@@ -296,8 +309,8 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
     }
 
     // Keep all quarter-note attacks on the sample grid. Swing only subdivisions.
-    for (const s of [4, 8, 12]) {
-      const backbeat = s !== 8
+    for (let s = 4; s < count; s += 4) {
+      const backbeat = s % 8 !== 0
       play('kick', s, pulse * (backbeat && style !== 'electronic' ? 0.53 : 0.75))
       if (backbeat && !film) {
         play(bridge ? 'rim' : 'snare', s, 0.19 + energy * 0.12, -0.08, 0, 0, mellow ? 0.014 : 0.005)
@@ -308,7 +321,7 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
     for (let s = 0; s < count; s++) {
       if (s % 4 === 2 && !film) {
         play(
-          energy > 0.6 && s === 14 ? 'open' : 'hat',
+          energy > 0.6 && s === meter * 4 - 2 ? 'open' : 'hat',
           s,
           0.059 + energy * 0.09,
           -0.3,
@@ -350,7 +363,7 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
             [12, 12, 2],
           ]
         : grooves[style][i % 2]
-    for (const [s, interval, length] of low) {
+    for (const [s, interval, length] of motif(low)) {
       play(
         'bass',
         s,
@@ -361,7 +374,7 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
       )
     }
     if (funk && i % 2 && !fill)
-      play('bass', 15, 0.23, 0, inOctave(degree(changes[mode][phraseIndex][i + 1]), 29) - 1, 0.84)
+      play('bass', count - 1, 0.23, 0, inOctave(degree(changes[mode][phraseIndex][i + 1]), 29) - 1, 0.84)
     if (!funk || bridge) strum('pad', upper, 0, count - 1, film ? 0.098 : 0.038, 0.86)
     const comp =
       film || bridge
@@ -384,11 +397,12 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
                 [6, 1.8],
                 [10, 3.2],
               ]
-    for (const [s, len] of comp) {
+    for (const [s, len] of motif(comp)) {
       strum('keys', keyboard, s, len, (s === 0 ? 0.121 : 0.089) * (mellow ? 1.15 : 1), 0.58)
     }
     if (funk || (style === 'electronic' && energy > 0.55)) {
-      for (const s of i % 2 ? [2, 6, 10, 13, 15] : [2, 5, 7, 11, 14]) {
+      const plucks = i % 2 ? [2, 6, 10, 13, 15] : [2, 5, 7, 11, 14]
+      for (const [s] of motif(plucks.map((s) => [s]))) {
         strum(
           'pluck',
           upper,
@@ -402,7 +416,8 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
     }
     if (film || build) {
       const pattern = [0, 2, 1, 3, 2, 1, 0, 2]
-      pattern.forEach((n, j) => {
+      for (let j = 0; j * 2 < count; j++) {
+        const n = pattern[j % pattern.length]
         if (energy > 0.44 || j % 2 === 0) {
           play(
             film ? 'pluck' : 'bell',
@@ -413,7 +428,7 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
             1.3,
           )
         }
-      })
+      }
     }
 
     // Preserve the hook's shape but anchor accented notes in the current harmony.
@@ -423,7 +438,7 @@ export function arrange({ bpm, style, duration, intensity, mode, key, seed }: Sc
           [8, i % 2 ? 0 : 4, 6],
         ]
       : hooks[(hook + i + (chorus ? 0 : 4)) % hooks.length]
-    for (const [s, d, length] of line) {
+    for (const [s, d, length] of motif(line)) {
       if ((bridge || mellow || energy < 0.38) && length === 1) continue
       if (fill && s >= count - 3) continue
       const target = center + degree(d + lift)

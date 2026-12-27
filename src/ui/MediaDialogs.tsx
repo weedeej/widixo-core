@@ -27,6 +27,10 @@ export function ImportUrl({ onImported }: { onImported: (id: string) => void }) 
             onImported(result.data.mediaId)
           }
           notify('Added ' + result.data.name + ' to the library')
+        } else if (form.isConnected) {
+          const input = form.querySelector('input')
+          input?.focus()
+          input?.select()
         }
       }}
     >

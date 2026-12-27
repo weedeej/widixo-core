@@ -89,6 +89,7 @@ export class PitchTrack {
   }
 
   private phrase(start: number, end: number): Phrase | undefined {
+    // Resample each phrase to a common resolution independent of beats per bar.
     const melody = new Float32Array(16 * 12)
     const meanPitch = new Float32Array(12)
     let power = 0
@@ -116,10 +117,7 @@ export class PitchTrack {
     return { start, end, melody, energy }
   }
 
-  candidates(
-    { bpm, downbeats, confidence }: Pick<Music, 'bpm' | 'downbeats' | 'confidence'>,
-    duration: number,
-  ) {
+  candidates({ downbeats, confidence }: Pick<Music, 'downbeats' | 'confidence'>, duration: number) {
     let best = { score: 0, sections: [] as Music['sections'] }
     if (confidence < 0.55 || downbeats.length < 12) return best.sections
     // Try all four bar alignments so a short intro need not be part of a verse.
@@ -128,7 +126,14 @@ export class PitchTrack {
       for (let i = offset; i + 3 < downbeats.length; i += 4) {
         const start = downbeats[i]
         const end = downbeats[i + 4] ?? duration
-        if (Math.abs(((end - start) * bpm) / 60 - 16) > 0.5) continue
+        // Match the local bar duration, even after a tempo or meter change.
+        const bar = (end - start) / 4
+        if (
+          downbeats
+            .slice(i, i + 4)
+            .some((time, j) => Math.abs((downbeats[i + j + 1] ?? end) - time - bar) > bar * 0.12)
+        )
+          continue
         const phrase = this.phrase(start, end)
         if (phrase && phrase.energy > 0.001) phrases.push(phrase)
       }

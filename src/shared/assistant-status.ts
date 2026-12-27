@@ -11,7 +11,7 @@ export class AssistantNotifications {
 
   observe(event: Event) {
     if (!this.turn) return
-    if (event.type === 'progress') this.brief = !!event.value?.brief
+    if (event.type === 'progress') this.brief = !!(event.value?.brief || event.value?.mediaLink)
     else if (event.type === 'host_approval') this.approval = !!event.value
     else return
     const status = this.brief || this.approval ? 'Input' : 'Working'

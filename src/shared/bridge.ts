@@ -145,7 +145,8 @@ export type Progress = {
   kind?: 'export'
   fraction?: number
   steerId?: string
-  brief?: { id: string; questions: BriefQuestion[] }
+  mediaLink?: { id: string; kind?: 'media' | 'web' }
+  brief?: { id: string; questions: BriefQuestion[]; template?: boolean }
 }
 export interface EditorView {
   projectId: string

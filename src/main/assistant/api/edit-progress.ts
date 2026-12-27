@@ -34,9 +34,7 @@ export class EditProgress {
   private readonly project: Project
   private readonly story?: StoryDraft
   private readonly finished = new Set<string>()
-  private pendingSurvey?: number
   private remaining?: number
-  private pendingRange?: string
   private lastRange?: string
   private lastNote?: string
   private validated?: Timeline
@@ -59,11 +57,12 @@ export class EditProgress {
     const milestone = milestones.get(name)
     if (milestone) this.finished.add(milestone)
     if (name === 'survey_sources') {
-      if (typeof result.remaining === 'number') this.pendingSurvey = result.remaining
+      if (typeof result.remaining === 'number') this.remaining = result.remaining
     }
     if (name === 'inspect_ranges') {
       const { ranges } = record(args)
-      if (Array.isArray(ranges)) this.pendingRange = this.position(ranges.at(-1), 'sourceIn')
+      if (Array.isArray(ranges))
+        this.lastRange = this.position(ranges.at(-1), 'sourceIn') ?? this.lastRange
     }
     if (name === 'record_context') {
       const { moments } = record(args)
@@ -78,17 +77,6 @@ export class EditProgress {
       !result.offline.length
     )
       this.validated = this.store.project.timeline
-  }
-
-  discardImages() {
-    this.pendingSurvey = undefined
-    this.pendingRange = undefined
-  }
-
-  delivered() {
-    if (this.pendingSurvey !== undefined) this.remaining = this.pendingSurvey
-    if (this.pendingRange) this.lastRange = this.pendingRange
-    this.discardImages()
   }
 
   interrupted() {

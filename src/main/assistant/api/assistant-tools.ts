@@ -21,7 +21,6 @@ const allowed = new Set([
   'annotate_moment',
   'analyze_motion',
   'detect_scenes',
-  'track_object',
   'transcribe',
   'generate_music',
   'analyze_music',
@@ -66,7 +65,7 @@ export const briefSchema = z.strictObject({
     .array(
       z.strictObject({
         question: z.string().trim().min(3).max(200),
-        choices: z.array(z.string().trim().min(1).max(100)).max(4),
+        choices: z.array(z.string().trim().min(1).max(100)),
       }),
     )
     .length(5),
@@ -94,16 +93,22 @@ const review = z.strictObject({
 export const workers = {
   spawn_agent: {
     description:
-      'Start an independent read-only task on the same model. Supply only relevant context and source IDs. Costs extra tokens. Up to three outstanding. Collect with wait_agent or stop with cancel_agent.',
+      'Start an independent task with the same permitted tools and delegation on the same model. Supply only relevant context and source IDs. Costs extra tokens. Up to three outstanding. Collect with wait_agent or stop with cancel_agent.',
     schema: task,
   },
   wait_agent: { description: 'Collect a subagent report once. Verify it before use.', schema: agent },
   cancel_agent: { description: 'Stop a subagent and discard its result.', schema: agent },
   consult_specialists: {
     description:
-      'Ask up to three independent read-only reviewers in parallel on this model. Supply relevant sources and optional sample times in seconds. Each review costs extra tokens. Reports never establish inspection.',
+      'Ask up to three independent reviewers with the same permitted tools and delegation in parallel on this model. Supply relevant sources and optional sample times in seconds. Each review costs extra tokens. Reports never establish inspection.',
     schema: z.strictObject({ reviews: z.array(review).min(1).max(3) }),
   },
+}
+
+export const importUrl = {
+  description:
+    'Import a media URL supplied verbatim by the user in this request or correction. Use the returned mediaId.',
+  schema: z.strictObject({ url: z.url({ protocol: /^https?$/ }) }),
 }
 
 export const approval = {
@@ -122,13 +127,17 @@ export function availableTools(
   compositionTools?: ToolCatalog,
   httpRequests = false,
   httpWavImport = false,
+  mediaImport = false,
+  skillTools?: ToolCatalog,
 ) {
-  // Only a host adapter may enable composition actions. Keep project scripts,
+  // Only a host adapter may enable composition or tracking. Keep project scripts,
   // package installation and general-purpose process tools out of this API.
   const extra =
     !extract && compositionTools
-      ? toolDefinitions(compositionTools).filter(({ name }) =>
-          ['draft_graphics', 'render_composition', 'save_template', 'update_template'].includes(name),
+      ? toolDefinitions(compositionTools).filter(
+          ({ name }) =>
+            name === 'track_object' ||
+            ['draft_graphics', 'render_composition', 'save_template', 'update_template'].includes(name),
         )
       : []
   const overridden = new Set(extra.map(({ name }) => name))
@@ -140,11 +149,18 @@ export function availableTools(
         (name === 'http_request' && httpRequests)) &&
       (vision ||
         !needsVision.has(name) ||
-        (video && (name === 'inspect_ranges' || name === 'record_context'))),
+        (video && ['survey_sources', 'inspect_ranges', 'record_context'].includes(name))),
   )
   if (!extract) {
     tools.push(...extra)
+    if (skillTools)
+      tools.push(
+        ...toolDefinitions(skillTools).filter(({ name }) =>
+          ['read_skill_reference', 'run_skill_program'].includes(name),
+        ),
+      )
     tools.push(...toolDefinitions(workers))
+    if (mediaImport) tools.push(...toolDefinitions({ import_url: importUrl }))
     if (canApply) tools.push(...toolDefinitions({ apply_storyboard: approval }))
   }
   if (brief) {
@@ -232,6 +248,10 @@ export class TurnTools {
   suggest(prompt: string, references?: { kind: string }[]) {
     if (!this.enabled || this.extract) return
     for (const { name } of suggestTools(this.items, prompt)) this.loaded.add(name)
+    if (references?.some((ref) => ref.kind === 'skill')) {
+      this.load('read_skill_reference')
+      this.load('run_skill_program')
+    }
     if (references?.some((ref) => ref.kind === 'library')) {
       this.load('render_composition')
       this.load('inspect_template')

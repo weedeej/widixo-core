@@ -5,7 +5,7 @@ import { clipMediaIds } from './model'
 import {
   candid,
   assertReusable,
-  directionSchema,
+  requireDirection,
   requiredLibrariesSchema,
   type CreativeTemplate,
 } from './direction'
@@ -51,12 +51,30 @@ interface Session {
   story?: StoryDraft
   version: 1 | 2
   project: Project
+  removedMedia?: Media[]
   undo: Timeline[]
   redo: Timeline[]
   checkpoints: (Workspace['checkpoints'][number] & { timeline: Timeline })[]
   messages: ProjectMessage[]
   memory?: ConversationMemory
+  chatResetId?: string
   usage: Usage
+}
+
+// History needs structural metadata, never paths, previews or analysis.
+function missingSource(item: Media, path = ''): Media {
+  const { id, name, kind, duration, width, height, fps, hasAudio } = item
+  return { id, name, kind, duration, width, height, fps, hasAudio, path }
+}
+
+function referencedMedia(timelines: Timeline[]) {
+  const ids = new Set<string>()
+  for (const timeline of timelines) {
+    for (const clip of timeline.clips) {
+      for (const id of clipMediaIds(clip)) ids.add(id)
+    }
+  }
+  return ids
 }
 
 function usesTrackMetadata(timeline: Timeline) {
@@ -80,6 +98,8 @@ function sessionVersion(session: Session) {
 }
 
 export interface StorageAdapter {
+  /** Allocate an unused local key when a removed source returns to the project. */
+  missingMediaPath?(): string
   join(root: string, name: string): string
   exists(file: string): boolean
   mkdir(folder: string): void
@@ -102,6 +122,18 @@ function empty(name: string): Session {
     messages: [],
     usage: { input: 0, cached: 0, output: 0, turns: 0 },
   }
+}
+
+// Keep source fingerprints and sampling coverage for rough-cut validation.
+export function clearStoryObservations(story: StoryDraft): StoryDraft {
+  const { context } = story
+  if (!context) return story
+  const evidence = context.evidence.map(({ uncertainty, ...shot }) => ({
+    ...shot,
+    event: '',
+    observation: '',
+  }))
+  return { ...story, context: { ...context, evidence } }
 }
 
 export class Store {
@@ -298,11 +330,21 @@ export class Store {
       directions: this.directions,
       story: this.story,
       settings: this.settings,
-      missing: project.media.filter((m) => !this.storage.exists(m.path)).map((m) => m.id),
+      missing: project.media.filter((m) => !m.path || !this.storage.exists(m.path)).map((m) => m.id),
     }
   }
   private save(patch: Partial<Session>) {
     const next = { ...this.session, ...patch }
+    if (next.removedMedia && (patch.project || patch.undo || patch.redo || patch.checkpoints)) {
+      const retained = referencedMedia([
+        ...next.undo,
+        ...next.redo,
+        ...next.checkpoints.map((entry) => entry.timeline),
+      ])
+      for (const item of next.project.media) retained.delete(item.id)
+      next.removedMedia = next.removedMedia.filter((item) => retained.has(item.id))
+      if (!next.removedMedia.length) delete next.removedMedia
+    }
     if (patch.project || 'story' in patch || patch.undo || patch.redo || patch.checkpoints)
       next.version = sessionVersion(next)
     this.storage.write(this.file(next.project.id), next)
@@ -347,13 +389,25 @@ export class Store {
     if (this.story && uses(this.story.timeline))
       throw new Error('Remove this source from the rough cut first.')
     if (uses(this.project.timeline)) throw new Error('Remove this source from the timeline first.')
-    if (this.session.checkpoints.some((c) => uses(c.timeline)))
-      throw new Error('A saved checkpoint uses this source.')
+    const item = this.project.media.find((m) => m.id === id)
+    if (!item) return
     this.save({
       project: { ...this.project, media: this.project.media.filter((m) => m.id !== id) },
-      undo: this.session.undo.filter((t) => !uses(t)),
-      redo: this.session.redo.filter((t) => !uses(t)),
+      removedMedia: [...(this.session.removedMedia ?? []), missingSource(item)],
     })
+  }
+  private projectWithTimeline(timeline: Timeline) {
+    const project = { ...this.project, timeline }
+    if (this.session.removedMedia) {
+      const ids = referencedMedia([timeline])
+      for (const item of project.media) ids.delete(item.id)
+      const restored = this.session.removedMedia.filter((item) => ids.delete(item.id))
+      project.media = [
+        ...project.media,
+        ...restored.map((item) => missingSource(item, this.storage.missingMediaPath?.())),
+      ]
+    }
+    return project
   }
   commit(timeline: Timeline, acceptStory = false) {
     const previous = this.project.timeline
@@ -361,7 +415,11 @@ export class Store {
       timeline = structuredClone(timeline)
       placeTitles(timeline)
     }
-    const errors = validateTimeline({ ...this.project, timeline })
+    this.commitProject({ ...this.project, timeline }, acceptStory)
+  }
+  private commitProject(project: Project, acceptStory = false) {
+    const { timeline } = project
+    const errors = validateTimeline(project)
     if (errors.length) throw new Error(errors.join(' '))
     if (JSON.stringify(timeline) === JSON.stringify(this.project.timeline)) {
       if (acceptStory) this.stage()
@@ -369,7 +427,7 @@ export class Store {
     }
     this.save({
       ...(acceptStory ? { story: undefined } : {}),
-      project: { ...this.project, timeline },
+      project,
       undo: [...this.session.undo.slice(-99), this.project.timeline],
       redo: [],
     })
@@ -380,7 +438,7 @@ export class Store {
     if (!timeline) throw new Error('Nothing to ' + direction)
     const opposite = direction === 'undo' ? 'redo' : 'undo'
     this.save({
-      project: { ...this.project, timeline },
+      project: this.projectWithTimeline(timeline),
       [direction]: stack.slice(0, -1),
       [opposite]: [...this.session[opposite], this.project.timeline],
     })
@@ -393,7 +451,7 @@ export class Store {
   restore(id: string) {
     const entry = this.session.checkpoints.find((c) => c.id === id)
     if (!entry) throw new Error('Checkpoint not found')
-    this.commit(entry.timeline)
+    this.commitProject(this.projectWithTimeline(entry.timeline))
   }
   removeCheckpoint(id: string) {
     this.save({ checkpoints: this.session.checkpoints.filter((entry) => entry.id !== id) })
@@ -402,13 +460,14 @@ export class Store {
     const current = this.directions.find((t) => t.id === input.id)
     if (input.id && (!current || current.version !== input.version || current.id === candid.id))
       throw new Error('Save a copy or reopen the latest template.')
-    const direction = directionSchema.parse(input.direction)
+    assertReusable(this.project, [input.name])
+    const direction = requireDirection(input.direction)
+    assertReusable(this.project, Object.values(direction))
     // An edit from a client without the library picker leaves the existing pins intact.
     // An explicit empty list removes them.
     const requiredLibraries = requiredLibrariesSchema.parse(
       input.requiredLibraries ?? current?.requiredLibraries ?? [],
     )
-    assertReusable(this.project, [input.name, ...Object.values(direction)])
     const saved = {
       id: current?.id ?? crypto.randomUUID(),
       version: (current?.version ?? 0) + 1,
@@ -451,8 +510,18 @@ export class Store {
       message.role === 'assistant' ? this.messages.findLast((m) => m.role === 'user')?.origin : undefined
     this.save({ messages: [...this.messages, { ...message, origin }] })
   }
+  get chatResetId() {
+    return this.session.chatResetId
+  }
   clearChat() {
-    this.save({ messages: [], memory: undefined })
+    const story = this.story
+    this.writeObservations(this.project.id, [])
+    this.save({
+      messages: [],
+      memory: undefined,
+      chatResetId: crypto.randomUUID(),
+      ...(story && { story: clearStoryObservations(story) }),
+    })
   }
   private get memory() {
     const memory = this.session.memory

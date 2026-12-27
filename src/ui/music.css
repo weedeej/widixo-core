@@ -95,8 +95,15 @@
   width: 20px;
   height: 20px;
 }
-.music-form .fields:not(.music-pitch) > .field:first-child {
-  flex: 1.35;
+.music-form .music-timing {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.music-timing > .field {
+  flex: 1 0 7em;
+}
+.music-timing > .field:first-child {
+  flex-basis: 12em;
 }
 .music-duration {
   display: flex;

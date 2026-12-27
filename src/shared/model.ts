@@ -5,12 +5,31 @@ export interface Music {
   bpm: number
   beats: number[]
   downbeats: number[]
+  /** Beats per bar when measured accents support a single grouping. */
+  meter?: number
+  /** Absent on legacy grids that assumed four beats per bar. */
+  analysis?: 'recording' | 'composer'
   transients?: number[]
   /** Energy and bands use uniform time bins spanning the source. */
   energy: number[]
   bands?: { bass: number; mid: number; high: number }[]
   sections: { start: number; end: number; label: string }[]
   confidence: number
+}
+
+export function currentMusic(media: Media): Music | undefined {
+  const grid = media.music
+  if (grid?.analysis) return grid
+  // Older generated scores carry the composer's signature in their context.
+  // A regular pulse alone cannot distinguish them from measured recordings.
+  if (
+    grid &&
+    media.context?.startsWith('Widixo instrumental · ') &&
+    grid.confidence === 1 &&
+    grid.beats.every((time, i) => time === (i * 60) / grid.bpm) &&
+    grid.beats.length === Math.ceil((media.duration * grid.bpm) / 60)
+  )
+    return { ...grid, analysis: 'composer', meter: 4 }
 }
 
 export interface Media {

@@ -84,6 +84,87 @@ function fixture(
   return { options, progress, store, guidance }
 }
 
+test('all selected skills reach the provider on send and mid-edit correction', async (t) => {
+  const { options, store } = fixture(t.signal, () => done)
+  const references = Array.from({ length: 201 }, (_, i) => ({ kind: 'skill', id: 'skill-' + i }))
+  const guidance = new CloudGuidance(store, (prompt, refs) =>
+    refs?.map(({ id }) => ({ name: id, content: prompt + '/' + id + '.' })),
+  )
+  const delivered: string[] = []
+  await assistApi({
+    ...options,
+    guidance,
+    args: { prompt: 'Start', references },
+    async complete({ messages }) {
+      const sent = JSON.stringify(messages)
+      const prompt = delivered.length ? 'Update' : 'Start'
+      for (const { id } of references) assert.ok(sent.includes(prompt + '/' + id + '.'))
+      delivered.push(prompt)
+      if (prompt === 'Start') {
+        guidance.steer({
+          id: guidance.steerId,
+          requestId: crypto.randomUUID(),
+          prompt: 'Update',
+          references,
+        })
+      }
+      return { choices: [{ message: done }] }
+    },
+  })
+  assert.deepEqual(delivered, ['Start', 'Update'])
+})
+
+test('long requests and live corrections reach the provider once per update ID', async (t) => {
+  const prompt = 'a'.repeat(16001)
+  const { options, guidance } = fixture(t.signal, () => done)
+  const updates = Array.from({ length: 21 }, (_, i) => ({
+    id: guidance.steerId,
+    requestId: crypto.randomUUID(),
+    prompt: i === 20 ? 'b'.repeat(16001) : 'Correction ' + i,
+  }))
+  let sent = false
+  let corrections: string[] = []
+  await assistApi({
+    ...options,
+    args: { prompt },
+    async complete({ messages }) {
+      if (!sent) {
+        assert.ok(JSON.stringify(messages).includes(prompt))
+        for (const update of updates) guidance.steer(update)
+        guidance.steer(updates[0])
+        sent = true
+      } else {
+        corrections = (messages as { role: string; content: string }[])
+          .filter((message) => message.role === 'user')
+          .slice(1)
+          .map((message) => JSON.parse(message.content).correction)
+      }
+      return { choices: [{ message: done }] }
+    },
+  })
+  assert.deepEqual(
+    corrections,
+    updates.map((update) => update.prompt),
+  )
+})
+
+test('creative briefs retain extra choices and long answers across five questions', async (t) => {
+  const { guidance, options, progress } = fixture(t.signal, () => done)
+  const questions = Array.from({ length: 5 }, (_, i) => ({
+    question: 'Question ' + i,
+    choices: ['One', 'Two', 'Three', 'Four', 'Five'],
+  }))
+  await assert.rejects(guidance.ask({ questions: questions.slice(1) }, t.signal, options.emit))
+  const result = guidance.ask({ questions }, t.signal, options.emit)
+  const brief = progress[0]?.brief
+  assert.ok(brief)
+  assert.deepEqual(brief.questions, questions)
+  const answer = 'a'.repeat(801)
+  assert.throws(() => guidance.answer({ id: brief.id, answers: [answer] }))
+  guidance.answer({ id: brief.id, answers: [answer, '', '', '', ''] })
+  assert.equal(await result, 'Question 0\n' + answer)
+})
+
 function offered(tools: unknown) {
   return (tools as { function: { name: string } }[]).map((item) => item.function.name)
 }
@@ -483,4 +564,112 @@ test('a request interrupted in flight stays uncertain on continuation without sa
       return { choices: [{ message: { content: 'The external request remains unverified.' } }] }
     },
   })
+})
+
+test('import_url accepts only a user link and resumes the same edit after sign-in', async (t) => {
+  const { MediaReplacement, MediaSignInRequired } = await import('../media-replacement')
+  const replacement = new MediaReplacement()
+  const url = 'https://media.example/private'
+  const fresh = 'https://media.example/public'
+  const attempts: string[] = []
+  let step = 0
+  const { options, store } = fixture(t.signal, () => {
+    switch (step++) {
+      case 0:
+        return batch(call('import_url', { url: url + '-other' }))
+      case 1:
+        return batch(call('import_url', { url }))
+      case 2:
+        return batch(title('Imported'))
+      default:
+        return done
+    }
+  })
+  await assistApi({
+    ...options,
+    args: { prompt: 'Import ' + url },
+    importMedia: (link, signal) =>
+      replacement.run(
+        link,
+        async (value) => {
+          attempts.push(value)
+          if (value === url) throw new MediaSignInRequired()
+          return { data: { mediaId: 'added' } }
+        },
+        signal,
+        (event) => {
+          if (event.type === 'progress' && event.value?.mediaLink)
+            replacement.answer({ id: event.value.mediaLink.id, url: fresh })
+        },
+      ),
+  })
+  assert.deepEqual(attempts, [url, fresh])
+  assert.equal(store.project.timeline.clips.length, 1)
+  assert.ok(!JSON.stringify(store.project).includes(fresh))
+})
+
+test('nested workers edit the timeline and share turn usage and limits', async (t) => {
+  function edit() {
+    return fixture(t.signal, (messages) => {
+      const replies = messages.filter((m) => m.role === 'tool')
+      const task = JSON.stringify(messages.find((m) => m.role === 'user')?.content)
+      if (task.includes('Add opening title')) return replies.length ? done : batch(title('Opening'))
+      if (!replies.length)
+        return batch(
+          call('spawn_agent', {
+            task: task.includes('Plan opening') ? 'Add opening title' : 'Plan opening',
+          }),
+        )
+      if (replies.length === 1) return batch(call('wait_agent', JSON.parse(String(replies[0].content))))
+      return done
+    })
+  }
+  const { options, store, progress } = edit()
+  await assistApi(options)
+  assert.equal(store.project.timeline.clips.length, 1)
+  assert.deepEqual(progress.at(-1)?.apiUsage, {
+    rounds: 8,
+    input: 96,
+    cached: 48,
+    output: 32,
+    toolCalls: 5,
+  })
+  const limited = edit()
+  await assert.rejects(
+    assistApi({ ...limited.options, editLimits: { actions: 1 } }),
+    /your action limit/,
+  )
+  assert.equal(limited.store.project.timeline.clips.length, 0)
+  assert.equal(limited.store.snapshot.usage.lastTurn?.toolCalls, 1)
+})
+
+test('cancelling a worker stops its nested provider request', async (t) => {
+  const { options } = fixture(t.signal, () => done)
+  let notify!: (signal: AbortSignal) => void
+  const started = new Promise<AbortSignal>((resolve) => {
+    notify = resolve
+  })
+  await assistApi({
+    ...options,
+    async complete(body, signal) {
+      const messages = body.messages as { role: string; content: string }[]
+      const reply = messages.findLast((m) => m.role === 'tool')
+      const task = JSON.stringify(messages.find((m) => m.role === 'user')?.content)
+      if (task.includes('Inspect opening')) {
+        notify(signal!)
+        return new Promise((_, reject) =>
+          signal!.addEventListener('abort', () => reject(signal!.reason)),
+        )
+      }
+      const worker = task.includes('Plan opening')
+      if (reply && !worker) await started
+      const message = !reply
+        ? batch(call('spawn_agent', { task: worker ? 'Inspect opening' : 'Plan opening' }))
+        : messages.filter((m) => m.role === 'tool').length === 1
+          ? batch(call(worker ? 'wait_agent' : 'cancel_agent', JSON.parse(reply.content)))
+          : done
+      return { choices: [{ message }] }
+    },
+  })
+  assert.equal((await started).aborted, true)
 })

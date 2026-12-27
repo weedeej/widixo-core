@@ -10,7 +10,6 @@ import {
   styles as genres,
 } from '../shared/music'
 import { useEditor } from './editor'
-import { cloud } from './cloud-mode'
 import './music.css'
 
 const icons = { electronic: AudioLines, lofi: Disc3, cinematic: Clapperboard, funk: Guitar }
@@ -24,6 +23,7 @@ export function ComposeMusic({ onCreated }: { onCreated: (mediaId: string) => vo
   const [style, choose] = useState<(typeof genres)[number]>()
   const [duration, setDuration] = useState(cutLength ?? '30')
   const [tempo, setTempo] = useState<string>()
+  const [meter, setMeter] = useState<string>()
   const [level, setLevel] = useState<number>()
   const [key, setKey] = useState<(typeof keys)[number] | 'auto'>('auto')
   const [mode, setMode] = useState<'major' | 'minor' | 'auto'>('auto')
@@ -34,6 +34,7 @@ export function ComposeMusic({ onCreated }: { onCreated: (mediaId: string) => vo
   function followPrompt() {
     choose(undefined)
     setTempo(undefined)
+    setMeter(undefined)
     setLevel(undefined)
     setKey('auto')
     setMode('auto')
@@ -50,6 +51,7 @@ export function ComposeMusic({ onCreated }: { onCreated: (mediaId: string) => vo
       ...(prompt.trim() && { prompt: prompt.trim() }),
       style,
       duration: Number(duration),
+      meter: meter === undefined ? undefined : Number(meter),
       bpm: tempo === undefined ? undefined : Number(tempo),
       key,
       mode,
@@ -78,12 +80,10 @@ export function ComposeMusic({ onCreated }: { onCreated: (mediaId: string) => vo
           />
         </label>
         <div className="music-hint">
-          <span>
-            Style, mood and tempo keywords guide the {cloud ? 'composer' : 'local composer'}. Manual
-            choices take priority.
-          </span>
+          <span>Describe how you want the music to sound. Manual choices take priority.</span>
           {(style ||
             tempo !== undefined ||
+            meter !== undefined ||
             level !== undefined ||
             key !== 'auto' ||
             mode !== 'auto') && (
@@ -111,7 +111,7 @@ export function ComposeMusic({ onCreated }: { onCreated: (mediaId: string) => vo
             ))}
           </div>
         </fieldset>
-        <div className="fields">
+        <div className="fields music-timing">
           <div className="field">
             <div className="music-duration">
               <label htmlFor="music-length">Duration (s)</label>
@@ -131,7 +131,6 @@ export function ComposeMusic({ onCreated }: { onCreated: (mediaId: string) => vo
               inputMode="decimal"
               required
               min={2}
-              max={300}
               step="any"
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
@@ -147,6 +146,17 @@ export function ComposeMusic({ onCreated }: { onCreated: (mediaId: string) => vo
               max={180}
               value={tempo ?? suggested.bpm}
               onChange={(e) => setTempo(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            Beats per bar
+            <input
+              type="number"
+              inputMode="numeric"
+              required
+              min={1}
+              value={meter ?? suggested.meter}
+              onChange={(e) => setMeter(e.target.value)}
             />
           </label>
         </div>

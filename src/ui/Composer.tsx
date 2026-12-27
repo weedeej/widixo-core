@@ -22,7 +22,6 @@ import { cloud, localDesktop } from './cloud-mode'
 import './composer.css'
 
 export const emptyDraft = { prompt: '', selected: [] as Reference[] }
-const maxLength = 16000
 
 function CommandButton({
   disabled,
@@ -169,7 +168,6 @@ export function Composer({
 
   function update(text: string, cursor: number, suggest: boolean, picked?: Reference) {
     beforePicker.current = null
-    if (text.length > maxLength) return notify('The message is too long to insert that item.')
     const keep = picked ? [...refs, picked] : refs
     const next = draftReferences(text, options, keep)
     setDraft({ prompt: text, selected: next })
@@ -190,7 +188,7 @@ export function Composer({
     const prefix = before + (before && !/\s$/.test(before) ? ' ' : '') + symbol
     const text = prefix + (after && !/^\s/.test(after) ? ' ' : '') + after
     insert(text, prefix.length, true)
-    if (text.length <= maxLength) beforePicker.current = original
+    beforePicker.current = original
   }
   function dismiss() {
     setTrigger(undefined)
@@ -308,7 +306,6 @@ export function Composer({
       <textarea
         rows={mobile ? 2 : 3}
         enterKeyHint={mobile ? 'enter' : undefined}
-        maxLength={maxLength}
         aria-label={api ? 'Message Assistant' : 'Message Codex'}
         aria-autocomplete="list"
         aria-controls={trigger ? 'composer-options' : undefined}

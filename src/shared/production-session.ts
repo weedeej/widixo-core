@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { assertReusable, captureDirection, directionSchema } from './direction'
+import { assertReusable, directionSchema, templateDirection, type Direction } from './direction'
 import { durationOf, trackIdOf, tracksOf, type Timeline, type Project, type Media } from './model'
 import {
   assertUnlocked,
@@ -43,7 +43,7 @@ export const productionTools = {
   },
   set_direction: {
     description:
-      'Record or update creative principles. These stay local until the user saves a creative template.',
+      'Record or update supplied creative principles. Leave unanswered choices open. These stay local until the user saves a creative template.',
     schema: directionSchema.partial(),
   },
   explain_scene: {
@@ -237,9 +237,9 @@ export class ProductionSession {
       },
     }
   }
-  direction(values: Partial<ReturnType<typeof captureDirection>>) {
+  direction(values: Partial<Direction>) {
     const current = this.project.timeline
-    const direction = { ...captureDirection(current), ...values }
+    const direction = templateDirection(current, values)
     assertReusable(this.store.project, Object.values(direction))
     this.commit({ ...current, direction })
     return { data: direction }

@@ -100,7 +100,7 @@ export function HostAccess() {
       {confirm && (
         <Decision
           title="Allow full access?"
-          detail="The assistant can use your files and network to send HTTP requests, install packages, run scripts and render custom compositions from any enabled provider. It can apply a reviewed cut when you ask. Widixo skips these prompts for all projects and paired devices until you switch back to Request approval."
+          detail="The Widixo assistant can use your computer without restrictions."
           decide={async (accept) => {
             if (accept) await invoke('host_access', { mode: 'full' })
             setConfirm(false)

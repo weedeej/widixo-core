@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { executeHttpRequest } from '../../../shared/http-request'
 import { ProductionSession } from '../../../shared/production-session'
 import { Store } from '../../../shared/store'
+import { MediaReplacement } from '../media-replacement'
 import { assistApi, type ApiOptions } from './assistant'
 import { availableTools } from './assistant-tools'
 
@@ -26,11 +27,15 @@ function fixture(
     },
     fullAccess,
     httpWavImport,
+    replacement,
+    emit = () => {},
   }: {
     approve?: () => Promise<boolean>
     respond?: () => Promise<Response>
     fullAccess?: boolean
     httpWavImport?: boolean
+    replacement?: MediaReplacement
+    emit?: ApiOptions['emit']
   } = {},
 ) {
   const store = new Store('test', {
@@ -52,7 +57,8 @@ function fixture(
       fullAccess,
       httpWavImport,
       vision: false,
-      emit() {},
+      replacement,
+      emit,
       async acceptStory() {
         assert.fail('No draft to approve')
       },
@@ -85,6 +91,48 @@ function fixture(
 const post = { url: 'https://example.test/tts', method: 'POST', body: 'private narration' }
 function call(id: string, name = 'http_request', args: object = post) {
   return { id, type: 'function', function: { name, arguments: JSON.stringify(args) } }
+}
+
+for (const scenario of ['approved', 'declined', 'model URL']) {
+  test(`a sign-in challenge prompts only for user links and checks replacement approval (${scenario})`, async (t) => {
+    const original = 'https://example.test/review'
+    const address = 'https://public.test/review'
+    const replacement = new MediaReplacement()
+    const prompts: unknown[] = []
+    let approvals = 0
+    const steps = [
+      { tool_calls: [call('review', 'http_request', { method: 'GET', url: original })] },
+      { content: 'Review checked.' },
+    ]
+    let reply = ''
+    const { edit, sent } = fixture(
+      t.signal,
+      async ({ messages }) => {
+        reply = JSON.stringify((messages as unknown[]).at(-1))
+        const message = steps.shift()
+        assert.ok(message)
+        return { choices: [{ message }] }
+      },
+      {
+        replacement,
+        emit(event) {
+          if (event.type !== 'progress' || !event.value?.mediaLink) return
+          const { id, kind } = event.value.mediaLink
+          prompts.push(kind)
+          replacement.answer({ id, url: address })
+        },
+        approve: async () => ++approvals === 1 || scenario !== 'declined',
+        respond: async () =>
+          approvals === 1 ? new Response(null, { status: 401 }) : new Response('public review'),
+      },
+    )
+    await edit(scenario === 'model URL' ? 'Check the review.' : `Check ${original}.`)
+    assert.deepEqual(prompts, scenario === 'model URL' ? [] : ['web'])
+    assert.equal(approvals, scenario === 'model URL' ? 1 : 2)
+    assert.deepEqual(sent, scenario === 'approved' ? [original, address] : [original])
+    assert.match(reply, scenario === 'approved' ? /public review/ : scenario === 'declined' ? /declined/i : /401/)
+    assert.doesNotMatch(reply, /public\.test/)
+  })
 }
 
 test('after an uncertain HTTP failure another tool can run without replaying the POST', async (t) => {

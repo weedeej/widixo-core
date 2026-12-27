@@ -132,17 +132,17 @@ export function Sidebar() {
         [
           <AudioLines />,
           'Check the beat sync',
-          'Check the timing of the cuts against the soundtrack and tighten them to the beat where it serves the story.',
+          'Check whether the cuts line up with the beat of the soundtrack.',
         ],
         [
           <WandSparkles />,
           'Refine the pacing',
-          'Review the visual story and refine the pacing. Save a checkpoint before editing.',
+          'Review the visual story and refine the pacing.',
         ],
         [
           <TextCursorInput />,
           'Style the titles',
-          'Design a restrained title treatment that suits these images.',
+          'Style the titles to suit the footage.',
         ],
       ]
     : [

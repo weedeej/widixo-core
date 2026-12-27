@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { candid, captureDirection } from './direction'
+import { candid, captureDirection, templateDirection } from './direction'
 import { edit } from './edit'
 import { editorTools, executeEditorTool, templateTools, toolDefinitions } from './editor-tools'
 import type { Timeline } from './model'
@@ -159,4 +159,27 @@ test('captured direction uses visible shots and titles, and independently audibl
   assert.match(captureDirection(store.project.timeline).sound, /soundtrack lead/)
   apply('update_track', { trackId: 'audio', muted: true })
   assert.match(captureDirection(store.project.timeline).sound, /Adapt/)
+})
+
+test('template saves keep partial answers separate from observed suggestions', async () => {
+  const { store, run, reopen } = fixture()
+  await run('add_title', { text: 'Intro', start: 0, duration: 5 })
+  const name = 'Quiet scenes'
+  await assert.rejects(run('save_template', { name }), /Story & selection.*Musical timing/)
+  await run('set_direction', { story: 'Adapt to the new material.' })
+  await run('set_direction', { opening: 'Show a wide shot.' })
+  const draft = templateDirection(reopen().project.timeline)
+  assert.equal(draft.story, 'Adapt to the new material.')
+  assert.equal(draft.opening, 'Show a wide shot.')
+  assert.equal(draft.rhythm, '')
+  assert.equal(draft.text, '')
+  await assert.rejects(run('save_template', { name }), /decisions: Musical timing/)
+  assert.throws(
+    () => store.saveDirection({ name, direction: captureDirection(store.project.timeline) }),
+    /Musical timing/,
+  )
+  assert.equal(store.directions.length, 1)
+  const { story, opening, ...remaining } = candid.direction
+  await run('save_template', { name, direction: remaining })
+  assert.deepEqual(store.directions[0].direction, { ...draft, ...remaining })
 })

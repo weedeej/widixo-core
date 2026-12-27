@@ -69,7 +69,6 @@ export function McpHeaders({ count = 0 }: { count?: number }) {
           <button
             className="ext-link"
             type="button"
-            disabled={rows.length >= 24}
             onClick={() => setRows([...rows, next.current++])}
           >
             <Plus size={15} /> Add header

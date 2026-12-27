@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MediaSignInRequired } from '../main/assistant/media-replacement'
 import type { HostApproval } from './bridge'
 import type { Result } from './editor-tools'
 
@@ -148,6 +149,28 @@ export class HttpRequestGuard {
   }
 }
 
+// Only user-supplied addresses get the replacement callback. Each destination
+// goes through the same edit guard and host approval path, including retries.
+export async function executeWithPublicAddress(
+  guard: HttpRequestGuard,
+  args: Record<string, unknown>,
+  send: (args: Record<string, unknown>) => Promise<Result>,
+  replace?: (url: string, run: (url: string) => Promise<Result>) => Promise<Result>,
+): Promise<Result> {
+  if (!replace || typeof args.url !== 'string') return guard.execute(args, () => send(args))
+  return replace(args.url, async (url) => {
+    const parsed = URL.canParse(url) ? new URL(url) : undefined
+    if (parsed && /^https?:$/.test(parsed.protocol) && (parsed.username || parsed.password))
+      throw new MediaSignInRequired('web')
+    const request = { ...args, url }
+    const result = await guard.execute(request, () => send(request))
+    const data = result.data as { status?: number; challenged?: boolean } | undefined
+    if (data?.status === 401 || (data?.status === 403 && data.challenged))
+      throw new MediaSignInRequired('web')
+    return result
+  })
+}
+
 // Use the same budgets as API tool arguments and a single assistant result.
 const argumentLimit = 64000
 const responseLimit = 22000
@@ -234,7 +257,10 @@ function requestDetails(args: unknown, wav?: WavImport) {
 
 async function responseData(response: Response, contentType: string) {
   const { status, ok } = response
-  const summary = { status, ok, contentType }
+  const summary = {
+    status, ok, contentType,
+    ...(status === 403 && response.headers.get('www-authenticate') ? { challenged: true } : {}),
+  }
   if (!response.body) return { ...summary, body: '', truncated: false }
   if (contentType && !/^(?:text\/|application\/(?:[\w.-]+\+)?(?:json|xml)$)/.test(contentType)) {
     void response.body.cancel().catch(() => {})

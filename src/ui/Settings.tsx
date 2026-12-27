@@ -293,10 +293,10 @@ function HttpApprovals() {
 function DataSharing() {
   const { settings, run, progress, provider } = useEditor()
   const [saving, setSaving] = useState(false)
-  async function share(preference: 'shareAudio' | 'shareVideo', enabled: boolean) {
+  async function share(enabled: boolean) {
     setSaving(true)
     try {
-      await run('media_sharing', { [preference]: enabled })
+      await run('media_sharing', { enabled })
     } finally {
       setSaving(false)
     }
@@ -306,26 +306,15 @@ function DataSharing() {
     <>
       <h4>What Codex receives</h4>
       {!mobile && (
-        <>
-          <label className="media-sharing">
-            <input
-              type="checkbox"
-              checked={!!settings.shareAudio}
-              disabled={saving || !!progress}
-              onChange={(e) => share('shareAudio', e.target.checked)}
-            />
-            Share audio samples with Codex
-          </label>
-          <label className="media-sharing">
-            <input
-              type="checkbox"
-              checked={!!settings.shareVideo}
-              disabled={saving || !!progress}
-              onChange={(e) => share('shareVideo', e.target.checked)}
-            />
-            Share original videos with Codex, including their audio
-          </label>
-        </>
+        <label className="media-sharing">
+          <input
+            type="checkbox"
+            checked={settings.shareAudio === true && settings.shareVideo === true}
+            disabled={saving || !!progress}
+            onChange={(e) => share(e.target.checked)}
+          />
+          Let Codex receive audio samples and entire original videos with sound
+        </label>
       )}
       <p>
         Before editing, a separate Codex request uses your prompt, recent dialogue, source counts, canvas
@@ -354,8 +343,9 @@ function DataSharing() {
       </p>
       <p>
         Codex can also request saved creative rules, template names and settings shared across projects.
-        Custom production tasks can send script results and preview frames to Codex. Widixo excludes full
-        media files and app source from the default request.
+        Custom production tasks can send script results and preview frames to Codex. With sharing
+        enabled, inspecting even a short selection can send the entire original video with sound to
+        Codex. App source stays local by default.
       </p>
       <h4>Skills and MCP servers</h4>
       <p>

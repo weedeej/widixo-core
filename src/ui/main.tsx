@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MediaLinkDialog } from './MediaLinkDialog'
 import { BriefDialog } from './BriefDialog'
 import { HostApprovalDialog } from './HostAccess'
 import { DesktopAccount } from './DesktopAccount'
@@ -459,12 +460,16 @@ function App() {
       </div>
     )
   // Keep the pending answers mounted while users open media and settings dialogs.
-  const brief = progress?.brief && <BriefDialog key={progress.brief.id} brief={progress.brief} />
+  const brief = progress?.mediaLink ? (
+    <MediaLinkDialog key={progress.mediaLink.id} {...progress.mediaLink} />
+  ) : (
+    progress?.brief && <BriefDialog key={progress.brief.id} brief={progress.brief} />
+  )
   const showBar = progress?.kind === 'export' || progress?.fraction != null
   const status = (
     <>
       {progress &&
-        !progress.brief &&
+        !brief &&
         (showBar || panel !== 'assistant' || dialog) &&
         (!state.agent || dialog || (mobile && panel !== 'timeline')) && (
           <div className="job">

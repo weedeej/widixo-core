@@ -1,6 +1,6 @@
 import type { Media, Music } from '../model'
 import { round } from './audio'
-import { rhythm, type Hit } from './music'
+import { rhythm, type Hit } from './rhythm'
 
 export interface CueAnalysis {
   engine: string
@@ -28,8 +28,7 @@ export function strongest(hits: Hit[]) {
  * Preserve the generated clock for a score created with the composer. */
 export function tempoMap(music: Music, duration: number, attacks: Hit[], spectral?: Hit[]) {
   const tempo: CueAnalysis['tempo'] = []
-  const beats: number[] = [],
-    downbeats: number[] = []
+  const regions: Hit[][] = []
   let native = 0,
     extra = 0
   let supported = 0
@@ -37,13 +36,18 @@ export function tempoMap(music: Music, duration: number, attacks: Hit[], spectra
     const end = Math.min(start + 8, duration)
     let stop = native
     while (stop < attacks.length && attacks[stop].frame < end * 100) stop++
-    let pulse = rhythm(attacks.slice(native, stop))
+    let hits = attacks.slice(native, stop)
+    let pulse = rhythm(hits)
     native = stop
     if (spectral) {
       stop = extra
       while (stop < spectral.length && spectral[stop].frame < end * 100) stop++
-      const alternative = rhythm(spectral.slice(extra, stop))
-      if (alternative.confidence > pulse.confidence + 0.08) pulse = alternative
+      const candidates = spectral.slice(extra, stop)
+      const alternative = rhythm(candidates)
+      if (alternative.confidence > pulse.confidence + 0.08) {
+        hits = candidates
+        pulse = alternative
+      }
       extra = stop
     }
     // Do not label a long, mostly empty passage from one cluster of attacks.
@@ -51,18 +55,18 @@ export function tempoMap(music: Music, duration: number, attacks: Hit[], spectra
     const confident = pulse.confidence >= 0.55 && span >= (end - start) * 0.45
     const bpm = confident ? pulse.bpm : 0
     const confidence = confident ? pulse.confidence : 0
-    if (confident) {
-      supported += (end - start) * confidence
-      beats.push(...pulse.beats)
-      downbeats.push(...pulse.downbeats)
-    }
+    if (confident) supported += (end - start) * confidence
     const prev = tempo.at(-1)
     if (prev && Math.abs(prev.bpm - bpm) <= bpm * 0.04) {
       const fraction = (end - start) / (end - prev.start)
       prev.bpm = round(prev.bpm + (bpm - prev.bpm) * fraction)
       prev.confidence = round(prev.confidence + (confidence - prev.confidence) * fraction)
       prev.end = end
-    } else tempo.push({ start, end, bpm, confidence })
+    } else {
+      tempo.push({ start, end, bpm, confidence })
+      regions.push([])
+    }
+    regions[regions.length - 1].push(...hits)
   }
   const stable = tempo.filter((t) => t.bpm > 0)
   const longest = stable.sort((a, b) => b.end - b.start - (a.end - a.start))[0]
@@ -70,6 +74,24 @@ export function tempoMap(music: Music, duration: number, attacks: Hit[], spectra
   // Keep the more accurate full-track phase and bar boundaries when a local
   // pass only confirms steady tempo. Avoid substituting a weak local grid.
   if (longest && (!music.bpm || (changed && supported / duration >= music.confidence - 0.08))) {
+    // A bar may straddle several analysis windows. Estimate its accents
+    // across the whole run, including a short final partial window.
+    const meters = new Set<number>()
+    const beats: number[] = []
+    const downbeats: number[] = []
+    for (const [i, region] of tempo.entries()) {
+      if (!region.bpm) continue
+      const tail = tempo[i + 1]
+      const hits = regions[i]
+      if (tail && !tail.bpm && tail.end === duration && tail.end - tail.start < 8)
+        hits.push(...regions[i + 1])
+      const pulse = rhythm(hits)
+      if (pulse.meter) meters.add(pulse.meter)
+      for (const beat of pulse.beats) beats.push(beat)
+      for (const beat of pulse.downbeats) downbeats.push(beat)
+    }
+    if (!beats.length) return tempo
+    music.meter = meters.size === 1 ? meters.values().next().value : undefined
     music.bpm = longest.bpm
     music.confidence = round(supported / duration)
     music.beats = beats
@@ -96,6 +118,7 @@ export function cuePage(
     engine,
     cached,
     bpm: music.bpm,
+    meter: music.meter,
     confidence: music.confidence,
     start: time,
     end: next,

@@ -46,7 +46,7 @@ function Body({
   const { project, projects, open, run, notify, checkpoints, clip } = useEditor()
   const { width, height, fps, clips } = project.timeline
   const [value, change] = useState(d === 'rename' ? project.name : '')
-  const [dims, setDims] = useState([width, height, fps])
+  const [dims, setDims] = useState({ width: String(width), height: String(height), fps })
   const [format, setFormat] = useState('mp4')
   const [renderer, setRenderer] = useState(project.timeline.renderer ?? 'quick')
   const [deleting, setDeleting] = useState('')
@@ -162,7 +162,10 @@ function Body({
     case 'clear':
       return (
         <>
-          <p>Remove this project’s chat and tool history? Timeline edits and usage totals stay saved.</p>
+          <p>
+            Clear this project’s chat, tool history and assistant memory? Edits and usage totals stay
+            saved.
+          </p>
           <div className="actions end">
             <button className="btn" onClick={() => open()}>
               Cancel
@@ -257,19 +260,25 @@ function Body({
               [1280, 720],
               [3840, 2160],
             ].map(([w, h], i) => (
-              <button key={i} className="btn" onClick={() => setDims([w, h, dims[2]])}>
+              <button
+                key={i}
+                className="btn"
+                onClick={() => setDims({ ...dims, width: String(w), height: String(h) })}
+              >
                 {['16:9', '9:16', '1:1', '720p', '4K'][i]}
               </button>
             ))}
           </div>
           <div className="fields">
-            {['Width', 'Height', 'Frame rate'].map((label, i) => (
-              <label className="field" key={label}>
-                {label}
+            {(['width', 'height', 'fps'] as const).map((field) => (
+              <label className="field" key={field}>
+                {{ width: 'Width', height: 'Height', fps: 'Frame rate' }[field]}
                 <input
                   type="number"
-                  value={dims[i]}
-                  onChange={(e) => setDims(dims.map((v, k) => (k === i ? Number(e.target.value) : v)))}
+                  value={dims[field]}
+                  onChange={({ target: { value } }) =>
+                    setDims({ ...dims, [field]: field === 'fps' ? Number(value) : value })
+                  }
                 />
               </label>
             ))}
@@ -279,7 +288,12 @@ function Body({
               className="primary"
               onClick={async () => {
                 if (
-                  await run('set_renderer', { width: dims[0], height: dims[1], fps: dims[2], renderer })
+                  await run('set_renderer', {
+                    width: Number(dims.width),
+                    height: Number(dims.height),
+                    fps: dims.fps,
+                    renderer,
+                  })
                 )
                   open()
               }}
@@ -338,9 +352,6 @@ function Help({ saving, setSaving }: { saving: boolean; setSaving: (value: boole
     setError('')
     try {
       await invoke('open_feedback', { title: title.trim(), body: body.trim() })
-      setTitle('')
-      setBody('')
-      showFeedback(false)
     } catch (e) {
       setError(
         String(e).includes('Feedback is too long')

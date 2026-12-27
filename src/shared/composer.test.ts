@@ -185,7 +185,7 @@ test('stale references survive draft edits and must be explicitly removed or sel
   assert.deepEqual(draftReferences(removeMention(text, server), next, [server]), [])
 })
 
-test('live references are limited per message after deduplication', () => {
+test('live references beyond the former counts are deduplicated and checked for stale selections', () => {
   for (const [kind, max] of [
     ['skill', 5],
     ['server', 4],
@@ -199,7 +199,9 @@ test('live references are limited per message after deduplication', () => {
     const all = options.map(mention)
     const valid = all.slice(0, max).join(' ')
     assert.equal(parseReferences(valid + ' ' + valid, options).length, max)
-    assert.throws(() => parseReferences(all.join(' '), options), new RegExp(String(max)))
+    const prompt = all.join(' ') + ' ' + valid
+    assert.deepEqual(parseReferences(prompt, options, options), options)
+    assert.throws(() => parseReferences(prompt, options.slice(0, max), options), /unavailable/)
   }
 })
 
