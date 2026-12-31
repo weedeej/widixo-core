@@ -3,7 +3,6 @@ import { StoryLink } from './Production'
 import {
   AudioLines,
   ChartNoAxesColumn,
-  ChevronDown,
   ChevronRight,
   Film,
   ListRestart,
@@ -22,6 +21,7 @@ import { asset } from '../shared/bridge'
 import { ActivityText, ChatHistory } from './ChatHistory'
 import { cloud } from './cloud-mode'
 import { HostAccess } from './HostAccess'
+import { AssistantProvider } from './CodexConnection'
 
 function ClipPicker() {
   const { project, select, seek, setPlaying, setPanel } = useEditor()
@@ -79,7 +79,6 @@ export function Sidebar() {
     provider,
     progress,
     usage,
-    settings,
     open,
   } = useEditor()
   const [draft, setDraft] = useState(emptyDraft)
@@ -183,23 +182,7 @@ export function Sidebar() {
       {panel === 'assistant' ? (
         <>
           <div className="chat-tools">
-            <button onClick={() => open({ settings: 'assistant' })} className="provider">
-              <i className={provider.connected ? 'online' : ''} />
-              {cloud || provider.apiId ? (
-                <span title={provider.connected ? provider.label : 'Use your own API key'}>
-                  {provider.connected ? provider.label : 'Connect provider'}
-                </span>
-              ) : provider.connected ? (
-                'Codex CLI'
-              ) : mobile ? (
-                'Link Codex on desktop'
-              ) : settings.linked ? (
-                'Connect Codex'
-              ) : (
-                'Disconnected'
-              )}
-              <ChevronDown size={13} />
-            </button>
+            <AssistantProvider />
             <div className="spacer" />
             {progress ? (
               <div className="assistant-progress" role="status" title={progress.label}>

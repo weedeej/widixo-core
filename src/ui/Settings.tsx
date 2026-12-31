@@ -20,7 +20,8 @@ import {
   X,
 } from 'lucide-react'
 import type { HttpApproval, Tokens } from '../shared/bridge'
-import { invoke, mobile, useEditor } from './editor'
+import { IconButton, invoke, mobile, useEditor } from './editor'
+import { CodexAction } from './CodexConnection'
 import { AppearanceSettings } from './Appearance'
 import { CompanionSettings } from './CompanionSettings'
 import { canRequestNotifications, requestNotifications } from './notifications'
@@ -146,66 +147,66 @@ function ProjectUsage() {
   )
 }
 
+function OtherProviders() {
+  const { provider, codex } = useEditor()
+  // Leave the directory unloaded until requested. Keep a draft when collapsing it.
+  const [expanded, setExpanded] = useState<boolean | undefined>(provider.apiId ? true : undefined)
+  return (
+    <div className="cloud-auth">
+      <button
+        type="button"
+        className="cloud-auth-toggle"
+        aria-expanded={!!expanded}
+        aria-controls="other-providers"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <ChevronDown size={14} /> Other providers
+      </button>
+      <div id="other-providers" hidden={!expanded} inert={!!codex.pending}>
+        {expanded !== undefined && <CloudProviderSettings />}
+      </div>
+    </div>
+  )
+}
+
 function AssistantSettings() {
-  const { provider, settings, run, progress } = useEditor()
-  const [waiting, setWaiting] = useState(false)
-  async function link(tool: string) {
-    setWaiting(true)
-    await run(tool, { linked: !settings.linked })
-    setWaiting(false)
-  }
+  const { provider, codex, progress } = useEditor()
+  const locked = !!codex.pending || !!progress
+  const api = !localDesktop && !!provider.apiId
   return (
     <>
       <h4>Inference provider</h4>
-      {!localDesktop && provider.apiId ? (
+      <div className={mobile ? 'info-row' : 'fields'}>
+        <div className="info-row">
+          {(!api || mobile) && <i className={provider.connected ? 'online' : ''} />}
+          <strong>{mobile && api ? provider.label : 'Codex CLI'}</strong>
+        </div>
+        <div className="spacer" />
+        {!mobile && (api || !provider.connected) && <CodexAction />}
+        {!mobile && !api && provider.connected && (
+          <button className="btn" disabled={locked} onClick={() => codex.perform('link')}>
+            Unlink
+          </button>
+        )}
+        {!api && (mobile || provider.codexStatus !== 'error') && (
+          <IconButton
+            label="Refresh status"
+            disabled={!!codex.pending || (!mobile && !!progress)}
+            onClick={() => codex.perform('provider')}
+          >
+            <RotateCcw />
+          </IconButton>
+        )}
+      </div>
+      {!api && (
         <>
-          {!mobile && (
-            <div className="info-row">
-              <strong>Codex CLI</strong>
-              <div className="spacer" />
-              <button className="btn" disabled={waiting || !!progress} onClick={() => link('use_codex')}>
-                Use
-              </button>
-            </div>
+          {(mobile || provider.connected || provider.codexStatus === 'error') && (
+            <p role={!mobile && provider.codexStatus === 'error' ? 'alert' : undefined}>
+              {codex.pending ? 'Connecting…' : provider.label}
+            </p>
           )}
-          {mobile && (
-            <div className="info-row">
-              <i className={provider.connected ? 'online' : ''} />
-              <strong>{provider.label}</strong>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="info-row">
-            <i className={provider.connected ? 'online' : ''} />
-            <strong>Codex CLI</strong>
-            <div className="spacer" />
-            {!mobile && (
-              <button className="btn" disabled={waiting} onClick={() => link('link')}>
-                {settings.linked ? 'Unlink' : 'Link'}
-              </button>
-            )}
-            {!mobile && !provider.connected && settings.linked && (
-              <button className="primary" disabled={waiting} onClick={() => link('login')}>
-                {localDesktop ? 'Sign in to Codex' : 'Sign in'}
-              </button>
-            )}
-            <button
-              title="Refresh status"
-              className="icon"
-              disabled={waiting}
-              onClick={() => link('provider')}
-            >
-              <RotateCcw />
-            </button>
-          </div>
-          <p>{waiting ? 'Connecting…' : provider.label}</p>
-          {mobile ? (
-            <p>Link or manage Codex in Widixo on your desktop.</p>
-          ) : (
-            settings.linked && <p>Unlinking here keeps your CLI session intact.</p>
-          )}
+          {mobile && <p>Link or manage Codex in Widixo on your desktop.</p>}
+          {!mobile && provider.connected && <p>Unlinking here keeps your CLI session intact.</p>}
           {provider.connected && (
             <>
               <h4>Model, reasoning and speed</h4>
@@ -215,7 +216,7 @@ function AssistantSettings() {
           )}
         </>
       )}
-      {!mobile && !localDesktop && provider.accountProviders && <CloudProviderSettings />}
+      {!mobile && !localDesktop && provider.accountProviders && <OtherProviders />}
       {mobile && provider.apiId && <p>Manage API providers on the paired desktop.</p>}
     </>
   )

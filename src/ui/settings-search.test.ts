@@ -62,6 +62,13 @@ function ids(query: string, mobile = false) {
   return searchSettings(query, mobile, catalog, ['gpt-5.4']).map(({ id }) => id)
 }
 
+test('Desktop connection actions lead to model and account settings', () => {
+  for (const query of ['Install Codex', 'Sign in with ChatGPT', 'Other providers']) {
+    assert.deepEqual(ids(query), ['assistant'])
+    assert.deepEqual(ids(query, true), [])
+  }
+})
+
 test('GitHub releases and Windows downloads lead to updates only on Desktop', () => {
   for (const query of ['GitHub releases', 'download zip', 'install setup']) {
     assert.deepEqual(ids(query), ['updates'])

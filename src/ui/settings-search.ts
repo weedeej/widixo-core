@@ -215,9 +215,10 @@ export function searchSettings(
     if (mobile && id === 'devices') name = 'Desktop host'
     if (mobile && id === 'processing') name = 'Desktop processing'
     if (!mobile && id === 'processing') keywords += ' agent exports folder youtube downloader yt-dlp'
+    if (!mobile && id === 'assistant') keywords += ' install sign in with ChatGPT'
     if (id === 'assistant' && !localDesktop) {
       keywords += ' OpenRouter custom endpoint api key'
-      if (!mobile) keywords += ' allow video analysis audio original file uploads'
+      if (!mobile) keywords += ' other providers allow video analysis audio original file uploads'
     }
     if (id === 'usage' && apiSelected && !localDesktop) keywords += ' ' + apiLimitKeywords
     if (!mobile && id === 'privacy')

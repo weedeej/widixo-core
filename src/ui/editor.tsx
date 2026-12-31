@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Progress, Provider, TimelineTab, Workspace } from '../shared/bridge'
 import type { Clip, Media, Project } from '../shared/model'
+import type { useCodexConnection } from './CodexConnection'
 
 export type Dialog =
   | 'projects'
@@ -52,6 +53,7 @@ interface Editor extends Workspace {
   panel: Panel
   setPanel: (p: Panel) => void
   provider: Provider
+  codex: ReturnType<typeof useCodexConnection>
   modelWarningSeen: boolean
   setModelWarningSeen: (seen: boolean) => void
   progress: Progress | null

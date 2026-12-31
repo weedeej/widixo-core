@@ -367,7 +367,9 @@ export function Composer({
             disabled={pending || !!progress}
             onClick={() =>
               open(
-                !cloud && !localDesktop && provider.accountProviders && !provider.connected
+                !cloud &&
+                  !provider.connected &&
+                  (!mobile || (!localDesktop && provider.accountProviders))
                   ? { settings: 'assistant' }
                   : 'composer-model',
               )

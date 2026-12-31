@@ -38,6 +38,7 @@ import { Library } from './Library'
 import { Monitor } from './Monitor'
 import { TimelineEditor } from './Timeline'
 import { Sidebar } from './Sidebar'
+import { useCodexConnection } from './CodexConnection'
 import { requestNotifications, showStatus } from './notifications'
 import { progressLabel } from './chatActivity'
 import { Dialogs } from './Dialogs'
@@ -206,6 +207,7 @@ function App() {
       return undefined
     }
   }
+  const codex = useCodexConnection(run)
   function select(c?: Clip, inspect = true) {
     setSelected(c?.id)
     if (inspect) setPanel(c ? 'inspector' : mobile ? 'timeline' : 'assistant')
@@ -517,6 +519,7 @@ function App() {
         panel,
         setPanel,
         provider,
+        codex,
         modelWarningSeen,
         setModelWarningSeen,
         progress,

@@ -124,6 +124,9 @@ dialog.settings-dialog {
 .settings-panel .settings-heading + p {
   margin-top: -9px;
 }
+#other-providers {
+  padding-bottom: 12px;
+}
 .theme-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -94,6 +94,9 @@ export interface WorkshopStatus {
   freeGB: number
 }
 export interface Provider {
+  /** Available on Desktop while Codex is selected, independently of CLI authentication. */
+  codexStatus?: 'missing' | 'signedOut' | 'connected' | 'error' | 'unlinked'
+  codexChatGPT?: boolean
   /** A saved API connection selected on this device. Never contains credentials. */
   apiId?: string
   /** The desktop account has granted access to the Web provider vault. */
